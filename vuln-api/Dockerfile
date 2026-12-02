@@ -1,13 +1,27 @@
-FROM python:3.12-slim
+FROM python:3.12.8-slim AS builder
 
 WORKDIR /app
 
-RUN apt-get update && apt-get --no-install-recommends install -y curl && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get --no-install-recommends install -y --no-install-recommends gcc && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
 RUN pip install --no-cache-dir --only-binary :all: --require-hashes -r requirements.txt
 
+FROM python:3.12.8-slim AS runtime
+
+WORKDIR /app
+
+RUN groupadd -r appgroup && useradd -r -g appgroup -u 10001 -s /sbin/nologin appuser
+
+COPY --from=builder /opt/venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
 COPY . .
+RUN chown -R appuser:appgroup /app && chmod -R 555 /app
+
+USER appuser
 
 ENV UVICORN_HOST=0.0.0.0
 ENV UVICORN_PORT=8000
