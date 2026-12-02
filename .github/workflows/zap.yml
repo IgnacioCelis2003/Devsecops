@@ -7,7 +7,7 @@ on:
 
 jobs:
   dast-scan:
-    name: OWASP ZAP Dynamic Security Scan
+    name: OWASP ZAP Dynamic Security Scan & Quality Gate
     runs-on: ubuntu-latest
 
     steps:
@@ -29,14 +29,15 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r vuln-api/requirements.txt
 
-      - name: Start FastAPI backend
+      - name: Start FastAPI backend (Staging ephemeral)
         run: |
           cd vuln-api
           export ENCRYPTION_KEY=$(python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())")
-          export SECRET_KEY="dev-secret-key"
+          export JWT_SECRET=$(python -c "import secrets; print(secrets.token_urlsafe(32))")
+          export SECRET_KEY="$JWT_SECRET"
           export DATABASE_URL="sqlite:///./zap_test.db"
           export SEED_EXAMPLE_DATA="true"
-          export VERIFY_SSL="false"
+          export VERIFY_SSL="true"
           export DOMAINS_ALLOWLIST="localhost,127.0.0.1"
           export CORS_ALLOW_ORIGINS="http://localhost,http://127.0.0.1"
 
@@ -54,6 +55,16 @@ jobs:
             echo "Esperando... ($i/30)"
             sleep 1
           done
+
+      - name: Verify Auth Enforcement (401/403 on unauthenticated request)
+        run: |
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8000/vulns)
+          echo "HTTP status sin token en /vulns: $STATUS"
+          if [ "$STATUS" != "401" ] && [ "$STATUS" != "403" ]; then
+            echo "ERROR: /vulns debería exigir autenticación (401/403), devolvió $STATUS"
+            exit 1
+          fi
+          echo "Control de acceso verificado correctamente."
 
       # ==========================================
       # 2. SETUP NODE & BUILD/START FRONTEND
@@ -115,7 +126,7 @@ jobs:
             -I || true
 
       # ==========================================
-      # 4. UPLOAD ARTIFACTS & GITHUB STEP SUMMARY
+      # 4. UPLOAD ARTIFACTS & DAST QUALITY GATE
       # ==========================================
       - name: Upload ZAP Security Reports
         uses: actions/upload-artifact@v4
@@ -125,14 +136,45 @@ jobs:
           path: zap-reports/
           retention-days: 14
 
+      - name: DAST Security Quality Gate (Fail on High/Critical Alerts)
+        run: |
+          python3 - << 'EOF'
+          import json, os, sys
+
+          reports = [
+              "zap-reports/zap_api_report.json",
+              "zap-reports/zap_frontend_report.json",
+          ]
+          high_alerts = []
+          for path in reports:
+              if not os.path.exists(path):
+                  print(f"Reporte no encontrado: {path}")
+                  continue
+              with open(path, "r", encoding="utf-8") as f:
+                  data = json.load(f)
+              for site in data.get("site", []):
+                  for alert in site.get("alerts", []):
+                      # riskcode: 3 = High, 2 = Medium, 1 = Low, 0 = Informational
+                      if str(alert.get("riskcode")) == "3":
+                          high_alerts.append((path, alert.get("name"), alert.get("riskdesc")))
+
+          if high_alerts:
+              print("DAST Security Quality Gate FALLIDO — Alertas High/Critical detectadas:")
+              for path, name, risk in high_alerts:
+                  print(f"  - [{path}] {name} ({risk})")
+              sys.exit(1)
+
+          print("DAST Security Quality Gate APROBADO — 0 alertas High/Critical en OWASP ZAP.")
+          EOF
+
       - name: Generate Job Summary
         if: always()
         run: |
-          echo "## 🛡️ OWASP ZAP DAST Security Scan Summary" >> $GITHUB_STEP_SUMMARY
+          echo "## OWASP ZAP DAST Security Scan Summary" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "| Componente | Tipo de Escaneo | Objetivo | Reporte Generado |" >> $GITHUB_STEP_SUMMARY
           echo "|---|---|---|---|" >> $GITHUB_STEP_SUMMARY
           echo "| **Backend API** | OpenAPI Full API Scan | \`http://localhost:8000/openapi.json\` | \`zap_api_report.html\` |" >> $GITHUB_STEP_SUMMARY
           echo "| **Frontend UI** | Baseline Passive & Spider Scan | \`http://localhost:3000\` | \`zap_frontend_report.html\` |" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "Los reportes HTML interactivos completos se encuentran disponibles para descargar en la sección de **Artifacts** de esta ejecución." >> $GITHUB_STEP_SUMMARY
+          echo "Los reportes HTML/JSON completos se encuentran disponibles en **Artifacts**." >> $GITHUB_STEP_SUMMARY
