@@ -14,12 +14,17 @@ ENV VITE_BASE=$VITE_BASE
 RUN npm run build
 #------------------------------
 
-FROM nginxinc/nginx-unprivileged:1.27.4-alpine
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+FROM nginxinc/nginx-unprivileged:1.27-alpine
+
 USER root
-RUN rm -rf /usr/share/nginx/html/*
+RUN apk update \
+    && apk upgrade --no-cache \
+    && rm -rf /usr/share/nginx/html/*
+
+COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 RUN chown -R 101:101 /usr/share/nginx/html /etc/nginx/conf.d
+
 USER 101
 
 EXPOSE 8080 8443
