@@ -259,7 +259,7 @@ jobs:
     steps:
       - name: Publish Security Quality Gate Summary
         run: |
-          echo "## 🛡️ DevSecOps CI Pipeline — Security Quality Gate Aprobado" >> $GITHUB_STEP_SUMMARY
+          echo "## DevSecOps CI Pipeline — Security Quality Gate Aprobado" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "| Etapa | Control de Seguridad | Estado |" >> $GITHUB_STEP_SUMMARY
           echo "|---|---|---|" >> $GITHUB_STEP_SUMMARY
