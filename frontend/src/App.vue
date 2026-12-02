@@ -142,12 +142,12 @@ const refreshUserProfile = async () => {
 
 watch(() => route.path, () => {
   if (isAuthenticated.value) {
-    refreshUserProfile()
+    void refreshUserProfile()
   }
 })
 
 onMounted(() => {
-  refreshUserProfile()
+  void refreshUserProfile()
 })
 
 const currentRouteName = computed(() => {
