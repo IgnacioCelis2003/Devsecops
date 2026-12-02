@@ -864,10 +864,10 @@ const updateFilterOptions = () => {
     }
   })
 
-  agentOptions.value = Array.from(agents).sort()
-  vulnOptions.value = Array.from(vulnIds).sort()
-  packageOptions.value = Array.from(packages).sort()
-  tagOptions.value = Array.from(tags).sort()
+  agentOptions.value = Array.from(agents).sort((a, b) => a.localeCompare(b))
+  vulnOptions.value = Array.from(vulnIds).sort((a, b) => a.localeCompare(b))
+  packageOptions.value = Array.from(packages).sort((a, b) => a.localeCompare(b))
+  tagOptions.value = Array.from(tags).sort((a, b) => a.localeCompare(b))
   severityOptions.value = Array.from(severities).sort((a, b) => {
     const levelA = getSeverityLevel(a.toLowerCase())
     const levelB = getSeverityLevel(b.toLowerCase())
@@ -1018,7 +1018,7 @@ const jumpForward = () => {
 const onFilterOrSortChange = () => {
   if (currentPage.value === 1) {
     if (isServerPaginated.value) {
-      fetchVulns()
+      void fetchVulns()
     }
   } else {
     currentPage.value = 1
@@ -1027,7 +1027,7 @@ const onFilterOrSortChange = () => {
 
 watch(currentPage, () => {
   if (isServerPaginated.value) {
-    fetchVulns()
+    void fetchVulns()
   }
 })
 

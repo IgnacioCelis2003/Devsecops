@@ -329,7 +329,7 @@ const fetchAvailableTags = async () => {
     if (tagSet.size === 0) {
       ['database', 'linux', 'production', 'web', 'critical-inventory', 'staging', 'kubernetes', 'audit'].forEach(t => tagSet.add(t))
     }
-    availableTags.value = Array.from(tagSet).sort()
+    availableTags.value = Array.from(tagSet).sort((a, b) => a.localeCompare(b))
   } catch {
     availableTags.value = ['database', 'linux', 'production', 'web', 'critical-inventory', 'staging', 'kubernetes', 'audit']
   }
@@ -371,7 +371,7 @@ const openAddModal = () => {
   tagFilterQuery.value = ''
   error.value = ''
   showModal.value = true
-  fetchAvailableTags()
+  void fetchAvailableTags()
 }
 
 const openEditModal = (user) => {
@@ -386,7 +386,7 @@ const openEditModal = (user) => {
   tagFilterQuery.value = ''
   error.value = ''
   showModal.value = true
-  fetchAvailableTags()
+  void fetchAvailableTags()
 }
 
 const closeModal = () => {
@@ -526,8 +526,8 @@ const deleteUserAdmin = async (id) => {
 }
 
 onMounted(() => {
-  fetchUsers()
-  fetchAvailableTags()
+  void fetchUsers()
+  void fetchAvailableTags()
 })
 </script>
 
