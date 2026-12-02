@@ -1,0 +1,272 @@
+name: DevSecOps CI Pipeline (Fail-Fast)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+    types: [ opened, synchronize, reopened ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  # =========================================================================
+  # STAGE 1: CHECKOUT & SECRET SCANNING (Fail-Fast)
+  # =========================================================================
+  secret-scan:
+    name: "Stage 1: Secret Scanning (Gitleaks)"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks Secret Scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # =========================================================================
+  # STAGE 2: BUILD & UNIT TESTS (Backend + Frontend)
+  # =========================================================================
+  build-and-unit-tests:
+    name: "Stage 2: Build & Unit Tests"
+    needs: [ secret-scan ]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # --- BACKEND: Python + Pytest + Cobertura ---
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: vuln-api/requirements.txt
+
+      - name: Install backend dependencies
+        working-directory: ./vuln-api
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install --upgrade pip
+          .venv/bin/pip install -r requirements.txt
+          .venv/bin/pip install pytest pytest-cov
+
+      - name: Run backend unit tests & coverage
+        working-directory: ./vuln-api
+        run: |
+          . .venv/bin/activate
+          python -m pytest tests/ --junitxml=junit/test-results.xml --cov=app --cov-report=xml:coverage.xml --cov-report=html -q
+
+      - name: Verify backend coverage report
+        run: ls -lh vuln-api/coverage.xml
+
+      # --- FRONTEND: Node.js + Vitest + Build ---
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: ./frontend
+        run: npm ci
+
+      - name: Run frontend unit tests & coverage
+        working-directory: ./frontend
+        run: npm run test:run
+
+      - name: Build frontend production bundle
+        working-directory: ./frontend
+        run: npm run build
+
+      - name: Verify frontend coverage report
+        run: ls -lh frontend/coverage/lcov.info
+
+      - name: Upload coverage artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-reports
+          path: |
+            vuln-api/coverage.xml
+            frontend/coverage/lcov.info
+          retention-days: 14
+
+  # =========================================================================
+  # STAGE 3A: SAST (SonarCloud + Quality Gate)
+  # =========================================================================
+  sast-sonar:
+    name: "Stage 3A: SAST (SonarCloud)"
+    needs: [ build-and-unit-tests ]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download coverage artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: coverage-reports
+
+      - name: SonarCloud Scan & Quality Gate
+        uses: SonarSource/sonarqube-scan-action@v5.0.0
+        with:
+          args: >
+            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY || secrets.SONAR_PROJECT_KEY || 'IgnacioCelis2003_Devsecops' }}
+            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION || secrets.SONAR_ORGANIZATION || 'ignaciocelis2003' }}
+            -Dsonar.sources=vuln-api/app,frontend/src
+            -Dsonar.tests=vuln-api/tests,frontend/tests
+            -Dsonar.python.coverage.reportPaths=vuln-api/coverage.xml
+            -Dsonar.javascript.lcov.reportPaths=frontend/coverage/lcov.info
+            -Dsonar.exclusions=**/node_modules/**,**/dist/**,**/coverage/**,**/*.spec.js,**/*.test.js,**/junit/**,vuln-api/app/seed_data.py,vuln-api/app/datos_wazuh.json
+            -Dsonar.coverage.exclusions=**/tests/**,**/node_modules/**,**/coverage/**,frontend/src/main.js,vuln-api/app/seed_data.py
+            -Dsonar.qualitygate.wait=true
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+  # =========================================================================
+  # STAGE 3B: SCA (Trivy Filesystem - Dependencias Directas y Transitivas)
+  # =========================================================================
+  sca-trivy:
+    name: "Stage 3B: SCA Dependencies Scan (Trivy FS)"
+    needs: [ build-and-unit-tests ]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Prepare SCA reports directory
+        run: mkdir -p security-reports/sca
+
+      - name: Run Trivy FS Scan (JSON Report)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          format: 'json'
+          output: 'security-reports/sca/trivy-fs-report.json'
+          severity: 'CRITICAL,HIGH'
+          ignore-unfixed: true
+          exit-code: '0'
+
+      - name: Run Trivy FS Security Gate (Fail on CRITICAL/HIGH)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          format: 'table'
+          severity: 'CRITICAL,HIGH'
+          ignore-unfixed: true
+          exit-code: '1'
+
+      - name: Upload SCA Trivy report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sca-trivy-reports
+          path: security-reports/sca/
+          retention-days: 14
+
+  # =========================================================================
+  # STAGE 4: CONTAINER BUILD & IMAGE SCANNING (Trivy Image)
+  # =========================================================================
+  container-build-and-scan:
+    name: "Stage 4: Container Build & Image Scan (Trivy)"
+    needs: [ sast-sonar, sca-trivy ]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Prepare Image Scan reports directory
+        run: mkdir -p security-reports/images
+
+      - name: Build Backend Docker Image
+        run: docker build -t vulnapp-api:ci ./vuln-api
+
+      - name: Build Frontend Docker Image
+        run: |
+          docker build \
+            --build-arg VITE_API_URL=/api \
+            --build-arg VITE_BASE=/ \
+            -t vulnapp-frontend:ci ./frontend
+
+      # --- Scan Backend Image ---
+      - name: Trivy Image Scan - Backend (JSON Report)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: 'vulnapp-api:ci'
+          format: 'json'
+          output: 'security-reports/images/trivy-api-image.json'
+          severity: 'CRITICAL,HIGH'
+          ignore-unfixed: true
+          exit-code: '0'
+
+      - name: Trivy Image Gate - Backend (Fail on CRITICAL/HIGH)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: 'vulnapp-api:ci'
+          format: 'table'
+          severity: 'CRITICAL,HIGH'
+          ignore-unfixed: true
+          exit-code: '1'
+
+      # --- Scan Frontend Image ---
+      - name: Trivy Image Scan - Frontend (JSON Report)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: 'vulnapp-frontend:ci'
+          format: 'json'
+          output: 'security-reports/images/trivy-frontend-image.json'
+          severity: 'CRITICAL,HIGH'
+          ignore-unfixed: true
+          exit-code: '0'
+
+      - name: Trivy Image Gate - Frontend (Fail on CRITICAL/HIGH)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: 'vulnapp-frontend:ci'
+          format: 'table'
+          severity: 'CRITICAL,HIGH'
+          ignore-unfixed: true
+          exit-code: '1'
+
+      - name: Upload Container Image Scan reports
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: container-image-scan-reports
+          path: security-reports/images/
+          retention-days: 14
+
+  # =========================================================================
+  # STAGE 5: SECURITY QUALITY GATE SUMMARY
+  # =========================================================================
+  security-quality-gate:
+    name: "Stage 5: Security Quality Gate"
+    needs: [ secret-scan, build-and-unit-tests, sast-sonar, sca-trivy, container-build-and-scan ]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish Security Quality Gate Summary
+        run: |
+          echo "## DevSecOps CI Pipeline — Security Quality Gate Aprobado" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Etapa | Control de Seguridad | Estado |" >> $GITHUB_STEP_SUMMARY
+          echo "|---|---|---|" >> $GITHUB_STEP_SUMMARY
+          echo "| **Stage 1** | Secret Scanning (Gitleaks) |  Passed |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Stage 2** | Build & Unit Tests (Pytest + Vitest) |  Passed |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Stage 3A** | SAST & Coverage Quality Gate (SonarCloud) |  Passed |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Stage 3B** | SCA Dependencies Scan (Trivy FS — 0 High/Crit) |  Passed |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Stage 4** | Container Image Scan (Trivy Image — 0 High/Crit) |  Passed |" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "Listo para despliegue continuo (CD) vía **Jenkinsfile** en producción." >> $GITHUB_STEP_SUMMARY

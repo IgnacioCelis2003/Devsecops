@@ -1,134 +1,98 @@
+// Jenkinsfile — Pipeline Declarativo de Despliegue Continuo (CD) en Producción
+// Los controles DevSecOps (Secret Scanning, Unit Tests, SAST, SCA, Image Scan y DAST)
+// se ejecutan previamente en GitHub Actions (.github/workflows/ci-cd.yml y zap.yml).
+
 pipeline {
     agent any
 
-    environment {
-        OWASP_URL = "http://api:8000/openapi.json"
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+        timeout(time: 15, unit: 'MINUTES')
     }
 
-    options {
-        ansiColor('xterm')
+    environment {
+        APP_DIR    = "${env.HOME}/vulnapp"
+        GIT_BRANCH = "main"
+        APP_URL    = "https://localhost:8103/"
     }
 
     stages {
-        stage('CI: Backend Tests & Coverage') {
+        stage('1. Sync Repository') {
             steps {
-                script {
-                    sh '''
-                        docker rm -f temp-tests || true
-                        docker compose run --name temp-tests api sh -c "PYTHONPATH=/app pytest tests --cov=app --cov-report=xml:coverage.xml"
-                        docker cp temp-tests:/app/coverage.xml vuln-api/coverage.xml
-                        docker rm temp-tests
-                        sed -i 's|<source>/app/app</source>|<source>vuln-api/app</source>|g' vuln-api/coverage.xml
-                    '''
-                }
+                sh '''
+                    set -e
+                    echo "=== Sincronizando código desde origin/${GIT_BRANCH} en ${APP_DIR} ==="
+                    cd "${APP_DIR}"
+                    git fetch origin
+                    git checkout "${GIT_BRANCH}"
+                    git pull --ff-only origin "${GIT_BRANCH}"
+                    git log -1 --oneline
+                '''
             }
         }
 
-        stage('CI: Frontend Tests & Build') {
+        stage('2. Pre-Deploy Security & Config Checks') {
             steps {
-                script {
-                    sh '''
-                        cat << 'EOF' > frontend/Dockerfile.test
-FROM node:24-alpine
-WORKDIR /app
-COPY package*.json ./
-RUN npm ci
-COPY . .
-RUN npm run test:coverage
-EOF
-
-                        docker build -t frontend-test-img -f frontend/Dockerfile.test frontend/
-                        rm -f frontend/Dockerfile.test
-
-                        docker rm -f temp-front-tests || true
-                        docker create --name temp-front-tests frontend-test-img
-                        
-                        rm -rf frontend/coverage
-                        
-                        docker cp temp-front-tests:/app/coverage frontend/coverage
-                        docker rm temp-front-tests
-                        
-                        sed -i 's|SF:/app/src/|SF:frontend/src/|g' frontend/coverage/lcov.info
-                        sed -i 's|SF:src/|SF:frontend/src/|g' frontend/coverage/lcov.info
-                        
-                        docker compose build frontend
-                    '''
-                }
+                sh '''
+                    set -e
+                    cd "${APP_DIR}"
+                    echo "=== Verificando archivos de entorno y certificados TLS ==="
+                    test -f .env || { echo "ERROR: Falta el archivo .env en ${APP_DIR}"; exit 1; }
+                    test -f ./nginx/ssl/nginx-selfsigned.crt || { echo "ERROR: Falta certificado TLS de Nginx"; exit 1; }
+                    test -f ./nginx/ssl/nginx-selfsigned.key || { echo "ERROR: Falta llave privada TLS de Nginx"; exit 1; }
+                    test -f "${HOME}/certs_db/nginx-selfsigned.crt" || { echo "ERROR: Falta certificado TLS de TimescaleDB"; exit 1; }
+                    echo "Archivos de configuración y certificados TLS verificados."
+                '''
             }
         }
 
-        stage('SAST: SonarQube Code Analysis'){
-            environment {
-                SONAR_HOST_URL = "http://sonarqube:9000"
-                SONAR_AUTH_TOKEN = credentials('sonar-token')
-            }
+        stage('3. Rebuild & Deploy Containers (Podman Compose)') {
             steps {
-                script {
-                    withSonarQubeEnv('sonarqube') {
-                        docker.image('sonarsource/sonar-scanner-cli').inside("--network=sonarqube_sonar-network --user=root") {
-                            // Quitamos $SONAR_HOST_URL y forzamos la comunicación por red interna
-                            sh '''
-                            sonar-scanner \
-                                -Dproject.settings=dev-tools/sonarqube/sonar-project.properties \
-                                -Dsonar.projectBaseDir=. \
-                                -Dsonar.host.url=http://sonarqube:9000 \
-                                -Dsonar.login=$SONAR_AUTH_TOKEN
-                            '''
-                        }     
-                    }
-                }
-            }
-        } 
-
-        stage('GATE: SonarQube Quality Gate') {
-            steps {
-                timeout(time: 5, unit: 'MINUTES') {
-                    waitForQualityGate abortPipeline: true
-                }
+                sh '''
+                    set -e
+                    cd "${APP_DIR}"
+                    echo "=== Deteniendo contenedores actuales ==="
+                    podman-compose down || true
+                    echo "=== Construyendo imágenes y levantando stack productivo ==="
+                    podman-compose up -d --build
+                '''
             }
         }
 
-        stage('DAST: OWASP ZAP Dynamic Scan'){
+        stage('4. Post-Deploy Health Check') {
             steps {
-                script {
-                    sh 'mkdir -p reports && chmod 777 reports'
-                    sh 'chmod +x dev-tools/jenkins/scripts/run_zap.sh'
-                    sh "./dev-tools/jenkins/scripts/run_zap.sh ${env.BUILD_NUMBER}"
-                }
+                sh '''
+                    set -e
+                    echo "=== Esperando inicialización de servicios ==="
+                    sleep 5
+                    podman ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
+
+                    echo "=== Verificando respuesta HTTPS en ${APP_URL} ==="
+                    for i in $(seq 1 20); do
+                        if curl -skf "${APP_URL}" > /dev/null; then
+                            echo "VulnApp desplegada y respondiendo correctamente sobre HTTPS."
+                            exit 0
+                        fi
+                        echo "Esperando respuesta HTTPS... (${i}/20)"
+                        sleep 2
+                    done
+
+                    echo "ERROR: La aplicación no respondió tras el despliegue."
+                    podman logs --tail 30 api || true
+                    podman logs --tail 30 frontend || true
+                    exit 1
+                '''
             }
         }
-    } 
+    }
 
-   post {
-        always {
-            script {
-                def scanId = env.BUILD_NUMBER
-                
-                if (params.RUN_ZAP) {
-                    // Publicamos el reporte de la API en el panel lateral
-                    publishHTML(target: [
-                        reportDir: 'reports',
-                        reportFiles: "zap_api_report_${scanId}.html",
-                        reportName: "ZAP API Report",
-                        keepAll: true,
-                        alwaysLinkToLastBuild: true
-                    ])
-                    // Publicamos el reporte del Frontend en el panel lateral
-                    publishHTML(target: [
-                        reportDir: 'reports',
-                        reportFiles: "zap_frontend_report_${scanId}.html",
-                        reportName: "ZAP Frontend Report",
-                        keepAll: true,
-                        alwaysLinkToLastBuild: true
-                    ])
-                    
-                    // Archivamos ambos HTMLs en los artefactos del Build
-                    archiveArtifacts artifacts: "reports/zap_api_report_${scanId}.html, reports/zap_frontend_report_${scanId}.html", 
-                                     onlyIfSuccessful: false, 
-                                     allowEmptyArchive: true 
-                }
-            }
-            sh 'docker ps -a'
+    post {
+        success {
+            echo "Despliegue productivo completado con éxito en https://158.170.12.103/grupo3/"
+        }
+        failure {
+            echo "Falló el despliegue productivo. Revisar los logs de consola de Jenkins."
         }
     }
 }
