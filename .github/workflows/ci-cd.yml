@@ -149,7 +149,7 @@ jobs:
         run: mkdir -p security-reports/sca
 
       - name: Run Trivy FS Scan (JSON Report)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: 'fs'
           scan-ref: '.'
@@ -160,7 +160,7 @@ jobs:
           exit-code: '0'
 
       - name: Run Trivy FS Security Gate (Fail on CRITICAL/HIGH)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: 'fs'
           scan-ref: '.'
@@ -203,7 +203,7 @@ jobs:
 
       # --- Scan Backend Image ---
       - name: Trivy Image Scan - Backend (JSON Report)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: 'vulnapp-api:ci'
           format: 'json'
@@ -213,7 +213,7 @@ jobs:
           exit-code: '0'
 
       - name: Trivy Image Gate - Backend (Fail on CRITICAL/HIGH)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: 'vulnapp-api:ci'
           format: 'table'
@@ -223,7 +223,7 @@ jobs:
 
       # --- Scan Frontend Image ---
       - name: Trivy Image Scan - Frontend (JSON Report)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: 'vulnapp-frontend:ci'
           format: 'json'
@@ -233,7 +233,7 @@ jobs:
           exit-code: '0'
 
       - name: Trivy Image Gate - Frontend (Fail on CRITICAL/HIGH)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: 'vulnapp-frontend:ci'
           format: 'table'
