@@ -8,12 +8,22 @@ services:
     volumes:
       - postgres_api_data:/var/lib/postgresql/data
       - ./db-init:/docker-entrypoint-initdb.d:ro
-      # Montamos los certificados generados
       - ${HOME}/certs_db/nginx-selfsigned.crt:/var/lib/postgresql/nginx-selfsigned.crt:ro
       - ${HOME}/certs_db/nginx-selfsigned.key:/var/lib/postgresql/nginx-selfsigned.key:ro
     networks:
-      - app-network
-    # Habilitamos SSL mediante flags de configuración
+      - db-net
+    mem_limit: 1g
+    cpus: 1.0
+    security_opt:
+      - "no-new-privileges:true"
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
     command:
       - "postgres"
       - "-c"
@@ -30,13 +40,23 @@ services:
     env_file:
       - .env
     environment:
-      # Añadimos ?sslmode=require al final de la URL
-      DATABASE_URL: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db-api:5432/${POSTGRES_DB}?sslmode=require"
+      DATABASE_URL: "postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db-api:5432/${POSTGRES_DB}?sslmode=require"
       SEED_EXAMPLE_DATA: "${SEED_EXAMPLE_DATA:-true}"
+      VERIFY_SSL: "True"
     depends_on:
       - db-api
     networks:
-      - app-network
+      - backend-net
+      - db-net
+    mem_limit: 512m
+    cpus: 0.75
+    security_opt:
+      - "no-new-privileges:true"
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
 
   frontend:
     build:
@@ -49,19 +69,36 @@ services:
     env_file:
       - .env
     ports:
-      - "8113:80"
-      - "8103:443"
+      - "8113:8080"
+      - "8103:8443"
     volumes:
       - ./nginx/ssl:/etc/nginx/ssl:ro
       - ./frontend/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
       - api
     networks:
-      - app-network
+      - frontend-net
+      - backend-net
+    mem_limit: 256m
+    cpus: 0.50
+    security_opt:
+      - "no-new-privileges:true"
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+      - /var/run
 
 volumes:
   postgres_api_data:
 
 networks:
-  app-network:
+  frontend-net:
     driver: bridge
+  backend-net:
+    driver: bridge
+  db-net:
+    driver: bridge
+    internal: true
