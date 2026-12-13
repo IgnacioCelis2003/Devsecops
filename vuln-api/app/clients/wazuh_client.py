@@ -1,13 +1,21 @@
 # app/clients/wazuh_client.py
-import os
-import requests
 import base64
-from urllib.parse import urlparse, quote
+import logging
+import os
+from urllib.parse import quote, urlparse
+
+import requests
+
+logger = logging.getLogger(__name__)
 
 VULN_INDEX = "wazuh-states-vulnerabilities-*"
 _ca_bundle = os.getenv("WAZUH_CA_BUNDLE")
 VERIFY_SSL = _ca_bundle if _ca_bundle else (os.getenv("VERIFY_SSL", "True").lower() == "true")
-DOMAINS_ALLOWLIST = os.getenv("DOMAINS_ALLOWLIST", "localhost").split(",")
+DOMAINS_ALLOWLIST = [
+    domain.strip()
+    for domain in os.getenv("DOMAINS_ALLOWLIST", "localhost").split(",")
+    if domain.strip()
+]
 
 
 def is_safe_url(url: str) -> bool:
@@ -59,7 +67,10 @@ def fetch_all_vulns(
 
         while hits:
             all_hits.extend([h["_source"] for h in hits])
-            print(f"Fetched {len(all_hits)} vulns...")
+            logger.info(
+                "Vulnerabilidades obtenidas desde Wazuh",
+                extra={"event": "wazuh_fetch_batch", "count": len(all_hits)},
+            )
 
             # 2. Pedimos el siguiente lote
             scroll_resp = requests.post(
@@ -91,14 +102,21 @@ def fetch_all_vulns(
                     timeout=10
                 )
             except Exception as e:
-                print(f"Error limpiando scroll: {e}")
+                logger.warning(
+                    "Error limpiando scroll de Wazuh",
+                    extra={"event": "wazuh_scroll_cleanup_error", "indexer_url": safe_base_url},
+                    exc_info=e,
+                )
 
     return all_hits
 
 
 def test_connection(indexer_url: str, wazuh_user: str, wazuh_password: str) -> bool:
     if not is_safe_url(indexer_url):
-        print(f"Connection test failed: URL not in allowlist ({indexer_url})")
+        logger.warning(
+            "Connection test failed: URL not in allowlist",
+            extra={"event": "wazuh_url_blocked", "indexer_url": indexer_url},
+        )
         return False
     try:
         parsed = urlparse(indexer_url)
@@ -112,8 +130,19 @@ def test_connection(indexer_url: str, wazuh_user: str, wazuh_password: str) -> b
             verify=VERIFY_SSL,
             timeout=10
         )
-        print(f"Connection test response: {resp.status_code} - {resp.text}")
+        logger.info(
+            "Wazuh connection test completed",
+            extra={
+                "event": "wazuh_connection_test",
+                "indexer_url": safe_url,
+                "status_code": resp.status_code,
+            },
+        )
         return resp.status_code == 200
     except Exception as e:
-        print(f"Error testing connection: {e}")
+        logger.error(
+            "Error testing Wazuh connection",
+            extra={"event": "wazuh_connection_error", "indexer_url": indexer_url},
+            exc_info=e,
+        )
         return False

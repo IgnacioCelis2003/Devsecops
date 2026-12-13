@@ -1156,7 +1156,12 @@ const fetchVulns = async (connectionId = null) => {
       isServerPaginated.value = false
     }
   } catch (err) {
-    error.value = err.response?.data?.detail || 'No se pudieron cargar las vulnerabilidades.'
+    const detail = err.response?.data?.detail
+    if (Array.isArray(detail)) {
+      error.value = detail.map(d => d.msg || String(d)).join(' | ')
+    } else {
+      error.value = detail || 'No se pudieron cargar las vulnerabilidades.'
+    }
   } finally {
     loading.value = false
   }

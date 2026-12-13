@@ -51,23 +51,27 @@ def encrypted_password(value: str) -> str:
     return value if value.startswith("gAAAA") else encrypt(value)
 
 
-_SEQUENCE_TABLES = (
-    "wazuh_vulnerabilities",
-    "vulnerability_history",
-    "user_interactions",
-)
+_SEQUENCE_RESET_QUERIES = {
+    "wazuh_vulnerabilities": (
+        "SELECT setval(pg_get_serial_sequence('wazuh_vulnerabilities', 'id'), "
+        "COALESCE((SELECT MAX(id) FROM wazuh_vulnerabilities), 0) + 1, false)"
+    ),
+    "vulnerability_history": (
+        "SELECT setval(pg_get_serial_sequence('vulnerability_history', 'id'), "
+        "COALESCE((SELECT MAX(id) FROM vulnerability_history), 0) + 1, false)"
+    ),
+    "user_interactions": (
+        "SELECT setval(pg_get_serial_sequence('user_interactions', 'id'), "
+        "COALESCE((SELECT MAX(id) FROM user_interactions), 0) + 1, false)"
+    ),
+}
 
 
 def _reset_postgres_sequences(session: Session):
     if engine.dialect.name != "postgresql":
         return
-    for table in _SEQUENCE_TABLES:
-        session.execute(
-            text(
-                f"SELECT setval(pg_get_serial_sequence('{table}', 'id'), "
-                f"COALESCE((SELECT MAX(id) FROM {table}), 0) + 1, false)"
-            )
-        )
+    for query in _SEQUENCE_RESET_QUERIES.values():
+        session.execute(text(query))
 
 
 def seed_database(json_path: str | Path = DEFAULT_DATA_PATH, replace: bool = False):

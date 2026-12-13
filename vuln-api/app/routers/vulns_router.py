@@ -1,7 +1,6 @@
 # app/routers/vulns_router.py
-from datetime import datetime, timezone
-from typing import Literal
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+import logging
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from sqlalchemy import (
     BigInteger,
     DateTime,
@@ -29,11 +28,18 @@ from ..models import (
 from ..auth import get_current_user_enforcing_password_change, require_admin
 from ..clients.wazuh_client import fetch_all_vulns
 from ..crypto import decrypt
+from ..schemas.vuln_schemas import (
+    VulnEventFilterParams,
+    VulnFilterParams,
+    get_vuln_event_filters,
+    get_vuln_filters,
+)
 from ..services.wazuh_sync_service import (
     persist_vulnerability_events,
     process_wazuh_vulnerabilities,
 )
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
@@ -65,34 +71,45 @@ def sync_all_connections(
                 )
 
             results.append({"connection": conn.name, "synced": count, "ok": True})
-        except Exception as e:
+        except Exception:
             db.rollback()
-            results.append({"connection": conn.name, "ok": False, "error": str(e)})
+            logger.exception(
+                "Error sincronizando conexión Wazuh",
+                extra={"connection": conn.name},
+            )
+            results.append(
+                {
+                    "connection": conn.name,
+                    "ok": False,
+                    "error": "No se pudo sincronizar la conexión",
+                }
+            )
 
     return results
 
 
 @router.get("")
 def list_vulns(
-    page: int = Query(1, ge=1),
-    page_size: int = Query(50, ge=1, le=500),
-    connection_id: int | None = None,
-    agent_name: list[str] | None = Query(None),
-    package_name: list[str] | None = Query(None),
-    cve_id: list[str] | None = Query(None),
-    tags: list[str] | None = Query(None),
-    severity: list[str] | None = Query(None),
-    status: list[str] | None = Query(None),
-    score_min: float | None = Query(None, ge=0, le=10),
-    score_max: float | None = Query(None, ge=0, le=10),
-    search: str | None = None,
-    date_from: datetime | None = None,
-    date_to: datetime | None = None,
-    sort_by: str = Query("last_seen"),
-    sort_dir: Literal["asc", "desc"] = Query("desc"),
+    params: VulnFilterParams = Depends(get_vuln_filters),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user_enforcing_password_change),
 ):
+    page = params.page
+    page_size = params.page_size
+    connection_id = params.connection_id
+    agent_name = params.agent_name
+    package_name = params.package_name
+    cve_id = params.cve_id
+    tags = params.tags
+    severity = params.severity
+    status = params.status
+    score_min = params.score_min
+    score_max = params.score_max
+    search = params.search
+    date_from = params.date_from
+    date_to = params.date_to
+    sort_by = params.sort_by
+    sort_dir = params.sort_dir
     if engine.dialect.name == "postgresql":
         dwell_time_expression = func.fn_calculate_dwell_time(
             WazuhVulnerability.first_seen,
@@ -187,8 +204,6 @@ def list_vulns(
                 WazuhVulnerability.description.ilike(term, escape="\\"),
             )
         )
-    date_from = _as_utc(date_from)
-    date_to = _as_utc(date_to)
     if date_from is not None:
         filters.append(WazuhVulnerability.detected_at >= date_from)
     if date_to is not None:
@@ -300,12 +315,6 @@ def list_vulns(
     }
 
 
-def _as_utc(value: datetime | None) -> datetime | None:
-    if value is not None and value.tzinfo is None:
-        return value.replace(tzinfo=timezone.utc)
-    return value
-
-
 def _escape_like(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
@@ -327,19 +336,18 @@ def _serialize_event(event: VulnerabilityEvent) -> dict:
 
 @router.get("/events")
 def list_events(
-    connection_id: int = None,
-    event_type: str = None,
-    agent_id: str = None,
-    cve_id: str = None,
-    from_ts: datetime = Query(None, alias="from"),
-    to_ts: datetime = Query(None, alias="to"),
-    limit: int = Query(100, ge=0, le=1000),
-    offset: int = Query(0, ge=0),
+    event_filters: VulnEventFilterParams = Depends(get_vuln_event_filters),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user_enforcing_password_change),
 ):
-    from_ts = _as_utc(from_ts)
-    to_ts = _as_utc(to_ts)
+    connection_id = event_filters.connection_id
+    event_type = event_filters.event_type
+    agent_id = event_filters.agent_id
+    cve_id = event_filters.cve_id
+    from_ts = event_filters.from_ts
+    to_ts = event_filters.to_ts
+    limit = event_filters.limit
+    offset = event_filters.offset
 
     if engine.dialect.name == "postgresql":
         event_table = func.fn_vulnerability_events_in_range(

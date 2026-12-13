@@ -20,8 +20,8 @@ db.py
 # Definimos los argumentos de conexión por defecto
 connect_args = {}
 
-# SI NO ES SQLITE, añadimos el SSL 
-if not DATABASE_URL.startswith("sqlite"):
+# SI NO ES SQLITE y no especifica sslmode explícitamente, añadimos SSL obligatorio
+if not DATABASE_URL.startswith("sqlite") and "sslmode=" not in DATABASE_URL:
     connect_args["sslmode"] = "require"
 
 engine = create_engine(

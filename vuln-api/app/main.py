@@ -1,10 +1,16 @@
 # app/main.py
+import logging
 import os
 import time
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
+
+from .logging_config import configure_json_logging
+
+configure_json_logging()
+logger = logging.getLogger(__name__)
 
 from .db import Base, engine, SessionLocal
 from .models import User, WazuhVulnerability, WazuhConnection, VulnerabilityHistory
@@ -52,7 +58,7 @@ def create_default_admin(max_retries: int = 15, retry_delay: float = 2.0):
         try:
             admin_exists = db.query(User).filter(User.username == "admin").first()
             if not admin_exists:
-                print("Creando usuario admin default...")
+                logger.info("Creando usuario admin default...")
                 default_admin = User(
                     username="admin",
                     password_hash=hash_password("admin"),
@@ -90,6 +96,26 @@ app = FastAPI(title="Vulnerability Aggregator API", root_path="/api")
 @app.on_event("startup")
 def load_example_data_if_enabled():
     seed_example_data_on_startup()
+
+
+@app.middleware("http")
+async def json_request_logging_middleware(request: Request, call_next):
+    start_time = time.perf_counter()
+    response = await call_next(request)
+    duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
+    client_ip = request.client.host if request.client else None
+    logger.info(
+        "HTTP request completed",
+        extra={
+            "event": "http_request",
+            "method": request.method,
+            "path": request.url.path,
+            "status_code": response.status_code,
+            "client_ip": client_ip,
+            "duration_ms": duration_ms,
+        },
+    )
+    return response
 
 
 app.add_middleware(
