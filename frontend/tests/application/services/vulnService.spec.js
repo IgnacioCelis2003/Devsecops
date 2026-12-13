@@ -169,4 +169,26 @@ describe('vulnService.js', () => {
         )
         expect(result).toEqual(mockResponse)
     })
+
+    it('syncAllVulns calls /vulns/sync-all', async () => {
+        const mockResponse = { data: [{ connection: 'prod', ok: true, synced: 5 }] }
+        apiClient.post.mockResolvedValueOnce(mockResponse)
+
+        const result = await vulnService.syncAllVulns()
+
+        expect(apiClient.post).toHaveBeenCalledWith('/vulns/sync-all')
+        expect(result).toEqual(mockResponse)
+    })
+
+    it('getSyncLogs calls /wazuh-connections/sync-logs with pagination and filter params', async () => {
+        const mockResponse = { data: { latest: null, total: 0, page: 2, page_size: 10, items: [] } }
+        apiClient.get.mockResolvedValueOnce(mockResponse)
+
+        const result = await vulnService.getSyncLogs({ page: 2, pageSize: 10, connectionId: 3 })
+
+        expect(apiClient.get).toHaveBeenCalledWith('/wazuh-connections/sync-logs', {
+            params: { page: 2, page_size: 10, connection_id: 3 }
+        })
+        expect(result).toEqual(mockResponse)
+    })
 })

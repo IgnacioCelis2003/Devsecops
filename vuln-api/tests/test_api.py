@@ -201,7 +201,7 @@ def test_sync_vulnerabilities_success(mock_fetch, client, db_session):
 
 
 @patch("app.routers.wazuh_router.fetch_all_vulns")
-def test_sync_vulnerabilities_allows_authenticated_viewer(mock_fetch, client, db_session):
+def test_sync_vulnerabilities_forbids_viewer(mock_fetch, client, db_session):
     _create_user(db_session, username="viewer", password="viewer", role="viewer")
     conn = _create_connection(db_session)
     mock_fetch.return_value = _raw_vuln()
@@ -211,8 +211,8 @@ def test_sync_vulnerabilities_allows_authenticated_viewer(mock_fetch, client, db
         headers=_get_headers(client, username="viewer", password="viewer"),
     )
 
-    assert response.status_code == 200
-    assert response.json()["agent_id"] == "001"
+    assert response.status_code == 403
+    mock_fetch.assert_not_called()
 
 
 @patch("app.routers.wazuh_router.fetch_all_vulns")
@@ -1137,8 +1137,10 @@ def test_viewer_role_forbidden_actions(mock_fetch, client, db_session):
         f"/wazuh-connections/{conn.id}/sync?agent_id=001",
         headers=headers,
     )
-    assert res3.status_code == 200
-    assert res3.json()["agent_id"] == "001"
+    assert res3.status_code == 403
+
+    res4 = client.get("/wazuh-connections/sync-logs", headers=headers)
+    assert res4.status_code == 403
 
 
 @patch("app.routers.wazuh_router.fetch_all_vulns")
@@ -1321,3 +1323,59 @@ def test_auth_jwt_secret_fail_fast(monkeypatch):
 
     monkeypatch.setenv("JWT_SECRET", "test-only-jwt-secret-key-for-pytest")
     importlib.reload(auth_module)
+
+
+@patch("app.routers.wazuh_router.fetch_all_vulns", return_value=MOCK_VULN)
+def test_sync_logs_audit_success_error_pagination_and_retention(mock_fetch, client, db_session):
+    from app.models import SyncLog
+
+    _create_user(db_session)
+    conn1 = _create_connection(db_session, name="wazuh-prod")
+    conn2 = _create_connection(db_session, name="wazuh-lab")
+    headers = _get_headers(client)
+
+    # Unauthenticated access returns 401
+    assert client.get("/wazuh-connections/sync-logs").status_code == 401
+
+    # Empty initially
+    empty_res = client.get("/wazuh-connections/sync-logs", headers=headers)
+    assert empty_res.status_code == 200
+    assert empty_res.json()["latest"] is None
+    assert empty_res.json()["total"] == 0
+    assert empty_res.json()["items"] == []
+
+    # Successful sync creates SUCCESS log
+    sync_ok = client.post(f"/wazuh-connections/{conn1.id}/sync", headers=headers)
+    assert sync_ok.status_code == 200
+
+    # Failed sync (502) creates ERROR log
+    mock_fetch.side_effect = RuntimeError("indexer down")
+    sync_fail = client.post(f"/wazuh-connections/{conn2.id}/sync", headers=headers)
+    assert sync_fail.status_code == 502
+
+    # List all logs with pagination
+    page1 = client.get("/wazuh-connections/sync-logs?page=1&page_size=1", headers=headers).json()
+    assert page1["total"] == 2
+    assert page1["latest"]["connection_name"] == "wazuh-lab"
+    assert page1["latest"]["status"] == "ERROR"
+    assert page1["latest"]["username"] == "admin"
+    assert len(page1["items"]) == 1
+
+    page2 = client.get("/wazuh-connections/sync-logs?page=2&page_size=1", headers=headers).json()
+    assert page2["items"][0]["connection_name"] == "wazuh-prod"
+    assert page2["items"][0]["status"] == "SUCCESS"
+    assert page2["items"][0]["synced_count"] == 1
+
+    # Filter by connection_id
+    filtered = client.get(
+        f"/wazuh-connections/sync-logs?connection_id={conn1.id}", headers=headers
+    ).json()
+    assert filtered["total"] == 1
+    assert filtered["items"][0]["connection_name"] == "wazuh-prod"
+
+    # Audit log survives connection deletion with connection_id=None
+    del_res = client.delete(f"/wazuh-connections/{conn1.id}", headers=headers)
+    assert del_res.status_code == 200
+    remaining = db_session.query(SyncLog).filter(SyncLog.connection_name == "wazuh-prod").one()
+    assert remaining.connection_id is None
+    assert remaining.username == "admin"

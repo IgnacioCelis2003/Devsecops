@@ -107,69 +107,13 @@ describe('Dashboard.vue', () => {
         expect(wrapper.vm.error).toBe('No se pudieron cargar las vulnerabilidades.')
     })
 
-    it('syncs the selected Wazuh connection and refreshes the table', async () => {
+    it('does not render top sync controls on Dashboard', async () => {
         vulnService.getVulns.mockResolvedValue({ data: mockVulns })
-        vulnService.syncVulns.mockResolvedValueOnce({})
-
-        const wrapper = mount(Dashboard)
-        await flushPromises() // Wait for initial fetch
-
-        expect(vulnService.getVulns).toHaveBeenCalledTimes(1)
-        wrapper.vm.selectedConnection = 4
-        wrapper.vm.selectedAgents = ['Agent-1']
-
-        // Trigger sync
-        await wrapper.vm.syncVulns()
-
-        expect(wrapper.vm.syncing).toBe(false)
-        expect(vulnService.syncVulns).toHaveBeenCalledWith(4)
-        expect(vulnService.getVulns).toHaveBeenCalledTimes(2) // Fetches again after sync
-    })
-
-    it('requires a connection before syncing', async () => {
-        vulnService.getVulns.mockResolvedValue({ data: mockVulns })
-
         const wrapper = mount(Dashboard)
         await flushPromises()
 
-        wrapper.vm.selectedConnection = ''
-        wrapper.vm.selectedAgents = ['Agent-1']
-
-        await wrapper.vm.syncVulns()
-
-        expect(vulnService.syncVulns).not.toHaveBeenCalled()
-        expect(wrapper.vm.error).toContain('Selecciona una conexión')
-    })
-
-    it('shows the backend detail when sync fails', async () => {
-        vulnService.getVulns.mockResolvedValue({ data: mockVulns })
-        vulnService.syncVulns.mockRejectedValueOnce({
-            response: { data: { detail: 'Wazuh devolvió 0 vulnerabilidades' } }
-        })
-
-        const wrapper = mount(Dashboard)
-        await flushPromises()
-
-        wrapper.vm.selectedConnection = 4
-        wrapper.vm.selectedAgents = ['Agent-1']
-        await wrapper.vm.syncVulns()
-
-        expect(wrapper.vm.syncing).toBe(false)
-        expect(wrapper.vm.error).toBe('Wazuh devolvió 0 vulnerabilidades')
-    })
-
-    it('shows error when sync fails', async () => {
-        vulnService.getVulns.mockResolvedValue({ data: mockVulns })
-        vulnService.syncVulns.mockRejectedValueOnce(new Error('Sync error'))
-
-        const wrapper = mount(Dashboard)
-        await flushPromises() // initial fetch
-
-        wrapper.vm.selectedConnection = 4
-        wrapper.vm.selectedAgents = ['Agent-1']
-        await wrapper.vm.syncVulns()
-        expect(wrapper.vm.syncing).toBe(false)
-        expect(wrapper.vm.error).toContain('Error durante la sincronización')
+        expect(wrapper.find('.btn-sync-header').exists()).toBe(false)
+        expect(wrapper.find('.sync-connection-selector').exists()).toBe(false)
     })
 
     it('toggles filters visibility', async () => {
@@ -1245,7 +1189,7 @@ describe('Dashboard.vue', () => {
             expect(wrapper.vm.isRecentlySeen(new Date().toISOString())).toBe(true)
         })
 
-        it('tests getStatusBadgeClass and syncVulns connection guard', async () => {
+        it('tests getStatusBadgeClass', async () => {
             localStorage.setItem('role', 'viewer')
             const wrapper = mount(Dashboard)
             await flushPromises()
@@ -1256,9 +1200,6 @@ describe('Dashboard.vue', () => {
             expect(wrapper.vm.getStatusBadgeClass('IN_REVIEW')).toBe('status-in-review')
             expect(wrapper.vm.getStatusBadgeClass('OTHER')).toBe('status-active')
             expect(wrapper.vm.getStatusBadgeClass('')).toBe('status-active')
-
-            await wrapper.vm.syncVulns()
-            expect(wrapper.vm.error).toContain('Selecciona una conexión antes de sincronizar')
         })
 
         it('tests matchesStatus branches, itemsPerPage watch, unexpected payload, and matrix scroll', async () => {

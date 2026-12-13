@@ -17,28 +17,6 @@
           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
           <h2 class="section-heading">Línea de Tiempo de Vulnerabilidades</h2>
         </div>
-
-        <div class="title-bar-actions">
-          <label class="sync-connection-selector">
-            <span class="visually-hidden">Conexión Wazuh a sincronizar</span>
-            <select
-              :value="selectedConnection"
-              @change="onConnectionSelect($event.target.value)"
-              :disabled="syncing || !connections.length"
-              aria-label="Conexión Wazuh a sincronizar"
-            >
-              <option value="">Selecciona una conexión</option>
-              <option v-for="connection in connections" :key="connection.id" :value="connection.id">
-                {{ connection.name }}
-              </option>
-            </select>
-          </label>
-          <button class="btn btn-primary btn-sync-header" @click="syncVulns" :disabled="syncing || !selectedConnection" :title="selectedConnection ? 'Sincronizar conexión Wazuh' : 'Selecciona una conexión Wazuh'">
-            <svg v-if="syncing" class="spin" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="2" x2="12" y2="6"></line><line x1="12" y1="18" x2="12" y2="22"></line><line x1="4.93" y1="4.93" x2="7.76" y2="7.76"></line><line x1="16.24" y1="16.24" x2="19.07" y2="19.07"></line><line x1="2" y1="12" x2="6" y2="12"></line><line x1="18" y1="12" x2="22" y2="12"></line><line x1="4.93" y1="19.07" x2="7.76" y2="16.24"></line><line x1="18" y1="7.76" x2="19.07" y2="4.93"></line></svg>
-            <svg v-else xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.59-9.5l1.75 1.93"></path></svg>
-            {{ syncing ? 'Sincronizando...' : 'Sincronizar conexión' }}
-          </button>
-        </div>
       </div>
 
       <!-- Matriz Temporal Estilo Gantt con Barra Maestra Integrada (Opción A) -->
@@ -1176,23 +1154,6 @@ const fetchConnections = async () => {
     }
   } catch (err) {
     connections.value = []
-  }
-}
-
-const syncVulns = async () => {
-  if (!selectedConnection.value) {
-    error.value = 'Selecciona una conexión antes de sincronizar.'
-    return
-  }
-  syncing.value = true
-  error.value = ''
-  try {
-    await vulnService.syncVulns(selectedConnection.value)
-    await fetchVulns()
-  } catch (err) {
-    error.value = err.response?.data?.detail || 'Error durante la sincronización con Wazuh. Verifica tu configuración en Admin Wazuh.'
-  } finally {
-    syncing.value = false
   }
 }
 

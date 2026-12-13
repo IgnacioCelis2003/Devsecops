@@ -13,7 +13,7 @@ configure_json_logging()
 logger = logging.getLogger(__name__)
 
 from .db import Base, engine, SessionLocal
-from .models import User, WazuhVulnerability, WazuhConnection, VulnerabilityHistory
+from .models import SyncLog, User, WazuhVulnerability, WazuhConnection, VulnerabilityHistory
 from .auth import hash_password
 from .wazuh_client import fetch_all_vulns, test_connection
 from .crypto import encrypt, decrypt
@@ -56,6 +56,7 @@ def create_default_admin(max_retries: int = 15, retry_delay: float = 2.0):
     for attempt in range(1, max_retries + 1):
         db = SessionLocal()
         try:
+            SyncLog.__table__.create(bind=engine, checkfirst=True)
             admin_exists = db.query(User).filter(User.username == "admin").first()
             if not admin_exists:
                 logger.info("Creando usuario admin default...")

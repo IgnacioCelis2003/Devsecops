@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 
 from ..db import engine, get_db
 from ..models import (
+    SyncLog,
     User,
     VulnerabilityEvent,
     VulnerabilityHistory,
@@ -64,6 +65,17 @@ def sync_all_connections(
             count = process_wazuh_vulnerabilities(
                 db, conn.id, raw_vulns, event_sink=event_rows
             )
+            db.add(
+                SyncLog(
+                    connection_id=conn.id,
+                    connection_name=conn.name,
+                    user_id=current_user.id,
+                    username=current_user.username,
+                    status="SUCCESS",
+                    synced_count=count,
+                    details=f"{count} vulnerabilidades sincronizadas",
+                )
+            )
             db.commit()
             if event_rows:
                 background_tasks.add_task(
@@ -77,6 +89,18 @@ def sync_all_connections(
                 "Error sincronizando conexión Wazuh",
                 extra={"connection": conn.name},
             )
+            db.add(
+                SyncLog(
+                    connection_id=conn.id,
+                    connection_name=conn.name,
+                    user_id=current_user.id,
+                    username=current_user.username,
+                    status="ERROR",
+                    synced_count=0,
+                    details="No se pudo sincronizar la conexión",
+                )
+            )
+            db.commit()
             results.append(
                 {
                     "connection": conn.name,

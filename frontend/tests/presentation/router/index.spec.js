@@ -101,6 +101,24 @@ describe('router/index.js global guard', () => {
         )
     })
 
+    it('restricts /sync to admin users and allows admin navigation', async () => {
+        localStorage.setItem('token', 'fake-token')
+
+        userService.getUserMe.mockResolvedValueOnce({
+            data: { is_default_password: false, role: 'viewer', username: 'guest' }
+        })
+        await router.push('/sync')
+        await router.isReady()
+        expect(router.currentRoute.value.path).toBe('/dashboard')
+
+        userService.getUserMe.mockResolvedValueOnce({
+            data: { is_default_password: false, role: 'admin', username: 'admin' }
+        })
+        await router.push('/sync')
+        await router.isReady()
+        expect(router.currentRoute.value.path).toBe('/sync')
+    })
+
     it('redirects to /login and clears storage when getUserMe fails', async () => {
         localStorage.setItem('token', 'fake-token')
         localStorage.setItem('username', 'clau')

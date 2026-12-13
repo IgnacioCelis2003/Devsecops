@@ -107,4 +107,26 @@ export default {
       ? apiClient.post(url, null, { params: { agent_id: agentId } })
       : apiClient.post(url)
   },
+
+  syncAllVulns: async () => {
+    return apiClient.post('/vulns/sync-all')
+  },
+
+  getSyncLogs: async (params = {}) => {
+    const queryParams = {}
+    if (params.page !== undefined && params.page !== null) {
+      queryParams.page = params.page
+    }
+    if (params.pageSize !== undefined && params.pageSize !== null) {
+      queryParams.page_size = params.pageSize
+    } else if (params.page_size !== undefined && params.page_size !== null) {
+      queryParams.page_size = params.page_size
+    }
+    if (params.connectionId !== undefined && params.connectionId !== null && params.connectionId !== '') {
+      queryParams.connection_id = params.connectionId
+    } else if (params.connection_id !== undefined && params.connection_id !== null && params.connection_id !== '') {
+      queryParams.connection_id = params.connection_id
+    }
+    return apiClient.get('/wazuh-connections/sync-logs', { params: queryParams })
+  },
 }
