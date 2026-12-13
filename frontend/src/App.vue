@@ -107,7 +107,7 @@ const router = useRouter()
 const route = useRoute()
 
 const username = ref(localStorage.getItem('username') || 'Usuario')
-const userRole = ref(localStorage.getItem('role') || 'admin')
+const userRole = ref(localStorage.getItem('role') || 'viewer')
 const userMenuOpen = ref(false)
 
 const isAdmin = computed(() => {
@@ -189,6 +189,7 @@ const logout = () => {
   localStorage.removeItem('token')
   localStorage.removeItem('username')
   localStorage.removeItem('role')
+  localStorage.removeItem('must_change_password')
   userMenuOpen.value = false
   router.push('/login')
 }

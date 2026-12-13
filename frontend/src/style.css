@@ -213,7 +213,7 @@ tr:hover td {
   border: 1px solid rgba(239, 68, 68, 0.3);
 }
 
-.Badge-high {
+.badge-high {
   background-color: var(--warning-bg);
   color: var(--warning);
   border: 1px solid rgba(245, 158, 11, 0.3);

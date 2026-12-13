@@ -135,6 +135,7 @@ describe('App.vue', () => {
     })
 
     it('navigates to config-user when clicking administrar usuarios', async () => {
+        localStorage.setItem('role', 'admin')
         const wrapper = mount(App, {
           global: {
             stubs: ['router-view', 'router-link']
@@ -151,6 +152,7 @@ describe('App.vue', () => {
     })
 
     it('navigates to config-wazuh when clicking wazuh config link', async () => {
+        localStorage.setItem('role', 'admin')
         const wrapper = mount(App, {
           global: {
             stubs: ['router-view', 'router-link']
@@ -167,6 +169,7 @@ describe('App.vue', () => {
     })
 
     it('renders Sincronización as 4th menu item for admin and navigates to /sync', async () => {
+        localStorage.setItem('role', 'admin')
         const wrapper = mount(App, {
           global: {
             stubs: ['router-view', 'router-link']

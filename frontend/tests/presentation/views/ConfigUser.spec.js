@@ -184,10 +184,11 @@ describe('ConfigUser.vue', () => {
             tags: ['linux', 'production'],
             password: 'NewPass123'
         })
+        expect(userService.getUsers).toHaveBeenCalledTimes(2)
         expect(wrapper.vm.showModal).toBe(false)
     })
 
-    it('updates local user state when updateUser service call fails', async () => {
+    it('shows error and keeps modal open when updateUser service call fails', async () => {
         const wrapper = mount(ConfigUser)
         await flushPromises()
 
@@ -198,13 +199,15 @@ describe('ConfigUser.vue', () => {
         wrapper.vm.formUser.role = 'viewer'
         wrapper.vm.formUser.tags = ['staging']
 
-        userService.updateUser.mockRejectedValueOnce(new Error('Endpoint not implemented'))
+        userService.updateUser.mockRejectedValueOnce({
+            response: { data: { detail: 'No autorizado para editar usuario' } }
+        })
 
         await wrapper.find('form').trigger('submit.prevent')
         await flushPromises()
 
-        expect(wrapper.vm.users[1].tags).toEqual(['staging'])
-        expect(wrapper.vm.showModal).toBe(false)
+        expect(wrapper.vm.error).toBe('No autorizado para editar usuario')
+        expect(wrapper.vm.showModal).toBe(true)
     })
 
     it('selects and clears all tags in the modal form', async () => {

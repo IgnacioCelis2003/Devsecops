@@ -37,7 +37,7 @@ router.beforeEach(async (to, from) => {
     return '/login'
   }
 
-  if (token && to.path === '/login') {
+  if (token && (to.path === '/login' || to.path === '/')) {
     return '/dashboard'
   }
 
@@ -55,12 +55,17 @@ router.beforeEach(async (to, from) => {
       }
 
       // Si sigue con contraseña por defecto, solo puede entrar a change-password
-      if (user.is_default_password && to.path !== '/change-password') {
-        sessionStorage.setItem(
-          'force_password_message',
-          'Para continuar, debes cambiar tu contraseña obligatoriamente.'
-        )
-        return '/change-password'
+      if (user.is_default_password) {
+        localStorage.setItem('must_change_password', 'true')
+        if (to.path !== '/change-password') {
+          sessionStorage.setItem(
+            'force_password_message',
+            'Para continuar, debes cambiar tu contraseña obligatoriamente.'
+          )
+          return '/change-password'
+        }
+      } else {
+        localStorage.removeItem('must_change_password')
       }
 
       // Proteger rutas exclusivas de administrador
@@ -78,6 +83,8 @@ router.beforeEach(async (to, from) => {
       // Si falla getUserMe, token inválido/expirado o backend no responde
       localStorage.removeItem('token')
       localStorage.removeItem('username')
+      localStorage.removeItem('role')
+      localStorage.removeItem('must_change_password')
       return '/login'
     }
   }

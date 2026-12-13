@@ -596,7 +596,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, computed, watch, reactive } from 'vue'
+import { ref, onMounted, onUnmounted, computed, watch, reactive } from 'vue'
 import Swal from 'sweetalert2'
 import vulnService from '../../application/services/vulnService'
 import wazuhService from '../../application/services/wazuhService'
@@ -696,7 +696,6 @@ const vulns = ref([])
 const totalRecords = ref(0)
 const isServerPaginated = ref(false)
 const loading = ref(true)
-const syncing = ref(false)
 const error = ref('')
 const sortKey = ref('last_seen')
 const sortOrder = ref('desc')
@@ -771,6 +770,7 @@ const onConnectionSelect = async (val) => {
 }
 
 const highlightedVulnId = ref(null)
+let highlightTimer = null
 
 const onMatrixVulnSelect = (vulnId) => {
   highlightedVulnId.value = vulnId
@@ -778,8 +778,12 @@ const onMatrixVulnSelect = (vulnId) => {
   if (el) {
     el.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }
-  setTimeout(() => {
+  if (highlightTimer) {
+    clearTimeout(highlightTimer)
+  }
+  highlightTimer = setTimeout(() => {
     highlightedVulnId.value = null
+    highlightTimer = null
   }, 2500)
 }
 
@@ -826,11 +830,19 @@ const compareValues = (a, b, key) => {
 }
 
 const updateFilterOptions = () => {
-  const agents = new Set()
-  const vulnIds = new Set()
-  const packages = new Set()
-  const severities = new Set()
-  const tags = new Set()
+  const hasActiveServerFilter =
+    selectedAgents.value.length > 0 ||
+    selectedVulns.value.length > 0 ||
+    selectedPackages.value.length > 0 ||
+    selectedSeverities.value.length > 0 ||
+    selectedTags.value.length > 0 ||
+    (selectedStatus.value && selectedStatus.value !== 'all')
+
+  const agents = new Set(hasActiveServerFilter ? agentOptions.value : [])
+  const vulnIds = new Set(hasActiveServerFilter ? vulnOptions.value : [])
+  const packages = new Set(hasActiveServerFilter ? packageOptions.value : [])
+  const severities = new Set(hasActiveServerFilter ? severityOptions.value : [])
+  const tags = new Set(hasActiveServerFilter ? tagOptions.value : [])
 
   vulns.value.forEach(vuln => {
     if (vuln.agent_name) agents.add(vuln.agent_name)
@@ -1230,23 +1242,23 @@ const getTimelineProgress = (vuln) => {
 
 const timeAgo = (date) => {
   if (!date) return 'N/A'
-  const seconds = Math.floor((new Date() - new Date(date)) / 1000)
-  
-  let interval = seconds / 31536000
-  if (interval > 1) return `Hace ${Math.floor(interval)} años`
-  
-  interval = seconds / 2592000
-  if (interval > 1) return `Hace ${Math.floor(interval)} meses`
-  
-  interval = seconds / 86400
-  if (interval > 1) return `Hace ${Math.floor(interval)} días`
-  
-  interval = seconds / 3600
-  if (interval > 1) return `Hace ${Math.floor(interval)} horas`
-  
-  interval = seconds / 60
-  if (interval > 1) return `Hace ${Math.floor(interval)} min`
-  
+  const seconds = Math.max(0, Math.floor((new Date() - new Date(date)) / 1000))
+
+  const years = Math.floor(seconds / 31536000)
+  if (years >= 1) return years === 1 ? 'Hace 1 año' : `Hace ${years} años`
+
+  const months = Math.floor(seconds / 2592000)
+  if (months >= 1) return months === 1 ? 'Hace 1 mes' : `Hace ${months} meses`
+
+  const days = Math.floor(seconds / 86400)
+  if (days >= 1) return days === 1 ? 'Hace 1 día' : `Hace ${days} días`
+
+  const hours = Math.floor(seconds / 3600)
+  if (hours >= 1) return hours === 1 ? 'Hace 1 hora' : `Hace ${hours} horas`
+
+  const minutes = Math.floor(seconds / 60)
+  if (minutes >= 1) return `Hace ${minutes} min`
+
   return 'Justo ahora'
 }
 
@@ -1265,7 +1277,13 @@ onMounted(async () => {
   }
   await fetchConnections()
   await fetchVulns(selectedConnection.value)
+})
 
+onUnmounted(() => {
+  if (highlightTimer) {
+    clearTimeout(highlightTimer)
+    highlightTimer = null
+  }
 })
 </script>
 
@@ -1296,32 +1314,6 @@ onMounted(async () => {
   font-size: 0.82rem;
   font-weight: 600;
 }
-.title-bar-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-.sync-connection-selector select {
-  min-width: 13rem;
-  padding: 0.42rem 0.65rem;
-  color: var(--text-main);
-  background: var(--bg-panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm, 6px);
-}
-
-.btn-sync-header {
-  padding: 0.42rem 0.95rem;
-  font-size: 0.82rem;
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  border-radius: var(--radius-sm, 6px);
-  white-space: nowrap;
-}
-
 .badge-viewer-notice-sm {
   padding: 0.35rem 0.75rem;
   font-size: 0.8rem;

@@ -137,13 +137,13 @@
         </div>
       </div>
 
-      <div v-if="loadingLogs" class="empty-state">Cargando historial de sincronizaciones...</div>
+      <div v-if="loadingLogs && !logs.length" class="empty-state">Cargando historial de sincronizaciones...</div>
 
       <div v-else-if="!logs.length" class="empty-state">
         No hay registros de sincronización para el filtro seleccionado.
       </div>
 
-      <div v-else class="table-wrapper">
+      <div v-else class="table-wrapper" :class="{ 'is-loading': loadingLogs }">
         <table>
           <thead>
             <tr>
@@ -263,8 +263,10 @@ const fetchConnections = async () => {
     const res = await wazuhService.getConnections()
     connections.value = res?.data || []
     if (!selectedConnection.value && connections.value.length > 0) {
-      const firstActive = connections.value.find(c => c.is_active) || connections.value[0]
-      selectedConnection.value = firstActive.id
+      const firstActive = connections.value.find(c => c.is_active)
+      if (firstActive) {
+        selectedConnection.value = firstActive.id
+      }
     }
   } catch {
     connections.value = []
@@ -340,11 +342,13 @@ const syncAllConnections = async () => {
 }
 
 const onFilterChange = async () => {
+  error.value = ''
   await fetchSyncLogs(1)
 }
 
 const goToPage = async (page) => {
   if (page < 1 || page > totalPages.value) return
+  error.value = ''
   await fetchSyncLogs(page)
 }
 
@@ -541,5 +545,10 @@ onUnmounted(() => {
   font-size: 0.9rem;
   color: var(--text-muted);
   font-weight: 500;
+}
+
+.table-wrapper.is-loading {
+  opacity: 0.6;
+  transition: opacity 0.15s ease;
 }
 </style>

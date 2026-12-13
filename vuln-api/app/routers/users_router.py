@@ -76,6 +76,8 @@ def update_user(
         user.tags = request.tags
     if request.is_active is not None:
         user.is_active = request.is_active
+    if request.password and request.password.strip():
+        user.password_hash = hash_password(request.password.strip())
     db.commit()
     return {"message": "Usuario actualizado exitosamente"}
 
