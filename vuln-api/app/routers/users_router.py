@@ -1,10 +1,10 @@
 # app/routers/users_router.py
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import delete
+from sqlalchemy import delete, update
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import User, UserInteraction
+from ..models import SyncLog, User, UserInteraction
 from ..auth import get_current_user, get_current_user_enforcing_password_change, require_admin, hash_password
 from ..schemas.user_schemas import NewUserRequest, UpdateUserRequest
 
@@ -76,6 +76,8 @@ def update_user(
         user.tags = request.tags
     if request.is_active is not None:
         user.is_active = request.is_active
+    if request.password and request.password.strip():
+        user.password_hash = hash_password(request.password.strip())
     db.commit()
     return {"message": "Usuario actualizado exitosamente"}
 
@@ -93,6 +95,9 @@ def delete_user(
     if not user:
         raise HTTPException(status_code=404, detail="Usuario no encontrado")
 
+    db.execute(
+        update(SyncLog).where(SyncLog.user_id == user_id).values(user_id=None)
+    )
     db.execute(delete(UserInteraction).where(UserInteraction.user_id == user_id))
     db.delete(user)
     db.commit()

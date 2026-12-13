@@ -19,20 +19,30 @@
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^6.0.2",
-    "@vitest/coverage-v8": "^4.0.18",
+    "@vitest/coverage-v8": "^4.1.12",
     "@vue/test-utils": "^2.4.6",
     "autoprefixer": "^10.4.27",
     "jsdom": "^28.1.0",
     "postcss": "^8.5.18",
     "tailwindcss": "^4.2.1",
-    "vite": "^7.3.1",
-    "vitest": "^4.0.18"
+    "vite": "^7.3.7",
+    "vitest": "^4.1.12"
   },
   "overrides": {
+    "baseline-browser-mapping": ">=2.11.0",
+    "brace-expansion": ">=2.1.7",
+    "browserslist": ">=4.28.7",
+    "cross-spawn": ">=7.1.1",
+    "esbuild": ">=0.28.1",
     "form-data": ">=4.0.6",
+    "glob": ">=14.0.6",
+    "js-cookie": ">=3.0.6",
+    "minimatch": ">=11.0.8",
     "nanoid": ">=3.3.18",
     "picomatch": ">=4.0.4",
     "postcss": "$postcss",
-    "source-map-js": ">=1.2.2"
+    "source-map-js": ">=1.2.2",
+    "undici": ">=7.30.1",
+    "yaml": ">=2.8.3"
   }
 }

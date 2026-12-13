@@ -592,18 +592,20 @@ const emit = defineEmits([
 ])
 
 // Estados de configuración de vista
+const nowDate = new Date()
+const currentYear = nowDate.getFullYear()
+const currentMonth = nowDate.getMonth()
 const granularity = ref('year') // 'year' | 'month' | 'range'
 const isDetailedView = ref(true) // Detallada por defecto como en la referencia del usuario
-const selectedYear = ref(2026)
-const selectedMonth = ref(2) // 0 = Ene, 2 = Mar (marzo de 2026)
-const rangeStartDate = ref('2026-03-01')
-const rangeEndDate = ref('2026-03-31')
+const selectedYear = ref(currentYear)
+const selectedMonth = ref(currentMonth)
+const rangeStartDate = ref('')
+const rangeEndDate = ref('')
 
 const search = reactive({ agent: '', tag: '' })
 const dropdowns = reactive({ agents: false, severity: false, tags: false, yearPicker: false })
 
 // Control de Año Universal y Auditoría Histórica (Sin límite restrictivo)
-const currentYear = new Date().getFullYear()
 const yearInputValue = ref(selectedYear.value)
 const decadeStart = ref(Math.floor(selectedYear.value / 10) * 10)
 
@@ -693,8 +695,8 @@ const hasActiveFilters = computed(() => {
 
 const resetAllFilters = () => {
   granularity.value = 'year'
-  selectedYear.value = 2026
-  selectedMonth.value = 2
+  selectedYear.value = currentYear
+  selectedMonth.value = currentMonth
   rangeStartDate.value = ''
   rangeEndDate.value = ''
   emit('update:selected-status', 'all')

@@ -80,15 +80,15 @@ const handleLogin = async () => {
       localStorage.setItem('role', user.role)
     }
 
-    // mostrar el valor de is_default_password para verificar
-    console.log('Is default password:', user.is_default_password) // Debug log
     if (user.is_default_password) {
+      localStorage.setItem('must_change_password', 'true')
       sessionStorage.setItem(
         'force_password_message',
         'Por seguridad, debe cambiar tu contraseña inmediatamente antes de continuar. Todas las demás rutas se están bloqueadas hasta que cambies tu contraseña.'
       )
-      router.push('/change-password') // aqui tendrá bloqueado lo de+
+      router.push('/change-password')
     } else {
+      localStorage.removeItem('must_change_password')
       router.push('/dashboard')
     }
 

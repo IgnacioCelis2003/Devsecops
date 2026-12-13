@@ -18,6 +18,9 @@
     </div>
 
     <!-- Main Content Grid -->
+    <div v-if="usersError" class="alert alert-danger fade-in" role="alert">
+      {{ usersError }}
+    </div>
     <div class="config-grid mt-4">
       <div class="card" style="padding: 0;">
         <div class="table-wrapper">
@@ -434,7 +437,7 @@ const handleAddUser = async () => {
     closeModal()
     fetchUsers()
   } catch (err) {
-    if (err.response && err.response.data.detail) {
+    if (err.response?.data?.detail) {
       error.value = err.response.data.detail
     } else {
       error.value = 'Error al crear el usuario. Asegúrate de que no exista.'
@@ -457,17 +460,8 @@ const handleUpdateUser = async () => {
       payload.password = formUser.value.password.trim()
     }
 
-    try {
-      await userService.updateUser(formUser.value.id, payload)
-    } catch {
-      // Si el backend aún no implementa PUT /users/{id}, actualizamos el estado local
-      // de inmediato para que el administrador pueda previsualizar los cambios
-      const target = users.value.find(u => u.id === formUser.value.id)
-      if (target) {
-        target.role = formUser.value.role
-        target.tags = formUser.value.role === 'admin' ? [] : [...formUser.value.tags]
-      }
-    }
+    await userService.updateUser(formUser.value.id, payload)
+    await fetchUsers()
 
     Swal.fire({
       title: '¡Usuario Actualizado!',

@@ -3,6 +3,7 @@ import Login from '../views/Login.vue'
 import Dashboard from '../views/Dashboard.vue'
 import ConfigUser from '../views/ConfigUser.vue'
 import ConfigWazuh from '../views/ConfigWazuh.vue'
+import SyncWazuh from '../views/SyncWazuh.vue'
 import ChangePassword from '../views/ChangePassword.vue'
 import NotFound from '../views/NotFound.vue'
 import userService from '../../application/services/userService'
@@ -14,6 +15,7 @@ const routes = [
   { path: '/dashboard', name: 'Dashboard', component: Dashboard, meta: { requiresAuth: true } },
   { path: '/config-user', name: 'ConfigUser', component: ConfigUser, meta: { requiresAuth: true, requiresAdmin: true } },
   { path: '/config-wazuh', name: 'ConfigWazuh', component: ConfigWazuh, meta: { requiresAuth: true, requiresAdmin: true } },
+  { path: '/sync', name: 'SyncWazuh', component: SyncWazuh, meta: { requiresAuth: true, requiresAdmin: true } },
   { path: '/change-password', name: 'ChangePassword', component: ChangePassword, meta: { requiresAuth: true } },
   { path: '/:pathMatch(.*)*', name: 'NotFound', component: NotFound },
 ]
@@ -35,7 +37,7 @@ router.beforeEach(async (to, from) => {
     return '/login'
   }
 
-  if (token && to.path === '/login') {
+  if (token && (to.path === '/login' || to.path === '/')) {
     return '/dashboard'
   }
 
@@ -53,12 +55,17 @@ router.beforeEach(async (to, from) => {
       }
 
       // Si sigue con contraseña por defecto, solo puede entrar a change-password
-      if (user.is_default_password && to.path !== '/change-password') {
-        sessionStorage.setItem(
-          'force_password_message',
-          'Para continuar, debes cambiar tu contraseña obligatoriamente.'
-        )
-        return '/change-password'
+      if (user.is_default_password) {
+        localStorage.setItem('must_change_password', 'true')
+        if (to.path !== '/change-password') {
+          sessionStorage.setItem(
+            'force_password_message',
+            'Para continuar, debes cambiar tu contraseña obligatoriamente.'
+          )
+          return '/change-password'
+        }
+      } else {
+        localStorage.removeItem('must_change_password')
       }
 
       // Proteger rutas exclusivas de administrador
@@ -76,6 +83,8 @@ router.beforeEach(async (to, from) => {
       // Si falla getUserMe, token inválido/expirado o backend no responde
       localStorage.removeItem('token')
       localStorage.removeItem('username')
+      localStorage.removeItem('role')
+      localStorage.removeItem('must_change_password')
       return '/login'
     }
   }

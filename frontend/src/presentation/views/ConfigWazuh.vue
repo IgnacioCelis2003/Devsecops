@@ -16,6 +16,10 @@
       </div>
     </div>
 
+    <div v-if="connsError" class="alert alert-danger fade-in" role="alert">
+      {{ connsError }}
+    </div>
+
     <div class="config-grid mt-4">
 
       <div class="card" style="padding: 0;">
@@ -206,10 +210,10 @@ const submitConnection = async () => {
       wazuh_password: newConn.value.wazuh_password.trim()
     }
 
-    const isInvalid = newConn.value.name === '' || 
-                     newConn.value.indexer_url === '' || 
-                     newConn.value.wazuh_user === '' || 
-                     (!isEditing.value && newConn.value.wazuh_password === '')
+    const isInvalid = payload.name === '' ||
+                     payload.indexer_url === '' ||
+                     payload.wazuh_user === '' ||
+                     (!isEditing.value && payload.wazuh_password === '')
 
     if (isInvalid) {
       newConnError.value = 'Por favor, completa todos los campos requeridos.'
@@ -273,9 +277,6 @@ const deleteConn = async (id) => {
 const handleTestConnection = async (connId) => {
   try {
     const response = await wazuhService.testConnection(connId)
-
-    console.log('TEST RESPONSE:', response)
-    console.log('TEST RESPONSE DATA:', response.data)
 
     if (response.data && response.data.ok) {
       Swal.fire({

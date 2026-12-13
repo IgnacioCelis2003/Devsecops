@@ -17,28 +17,6 @@
           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
           <h2 class="section-heading">Línea de Tiempo de Vulnerabilidades</h2>
         </div>
-
-        <div class="title-bar-actions">
-          <label class="sync-connection-selector">
-            <span class="visually-hidden">Conexión Wazuh a sincronizar</span>
-            <select
-              :value="selectedConnection"
-              @change="onConnectionSelect($event.target.value)"
-              :disabled="syncing || !connections.length"
-              aria-label="Conexión Wazuh a sincronizar"
-            >
-              <option value="">Selecciona una conexión</option>
-              <option v-for="connection in connections" :key="connection.id" :value="connection.id">
-                {{ connection.name }}
-              </option>
-            </select>
-          </label>
-          <button class="btn btn-primary btn-sync-header" @click="syncVulns" :disabled="syncing || !selectedConnection" :title="selectedConnection ? 'Sincronizar conexión Wazuh' : 'Selecciona una conexión Wazuh'">
-            <svg v-if="syncing" class="spin" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="2" x2="12" y2="6"></line><line x1="12" y1="18" x2="12" y2="22"></line><line x1="4.93" y1="4.93" x2="7.76" y2="7.76"></line><line x1="16.24" y1="16.24" x2="19.07" y2="19.07"></line><line x1="2" y1="12" x2="6" y2="12"></line><line x1="18" y1="12" x2="22" y2="12"></line><line x1="4.93" y1="19.07" x2="7.76" y2="16.24"></line><line x1="18" y1="7.76" x2="19.07" y2="4.93"></line></svg>
-            <svg v-else xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.59-9.5l1.75 1.93"></path></svg>
-            {{ syncing ? 'Sincronizando...' : 'Sincronizar conexión' }}
-          </button>
-        </div>
       </div>
 
       <!-- Matriz Temporal Estilo Gantt con Barra Maestra Integrada (Opción A) -->
@@ -618,7 +596,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, computed, watch, reactive } from 'vue'
+import { ref, onMounted, onUnmounted, computed, watch, reactive } from 'vue'
 import Swal from 'sweetalert2'
 import vulnService from '../../application/services/vulnService'
 import wazuhService from '../../application/services/wazuhService'
@@ -718,7 +696,6 @@ const vulns = ref([])
 const totalRecords = ref(0)
 const isServerPaginated = ref(false)
 const loading = ref(true)
-const syncing = ref(false)
 const error = ref('')
 const sortKey = ref('last_seen')
 const sortOrder = ref('desc')
@@ -793,6 +770,7 @@ const onConnectionSelect = async (val) => {
 }
 
 const highlightedVulnId = ref(null)
+let highlightTimer = null
 
 const onMatrixVulnSelect = (vulnId) => {
   highlightedVulnId.value = vulnId
@@ -800,8 +778,12 @@ const onMatrixVulnSelect = (vulnId) => {
   if (el) {
     el.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }
-  setTimeout(() => {
+  if (highlightTimer) {
+    clearTimeout(highlightTimer)
+  }
+  highlightTimer = setTimeout(() => {
     highlightedVulnId.value = null
+    highlightTimer = null
   }, 2500)
 }
 
@@ -848,11 +830,19 @@ const compareValues = (a, b, key) => {
 }
 
 const updateFilterOptions = () => {
-  const agents = new Set()
-  const vulnIds = new Set()
-  const packages = new Set()
-  const severities = new Set()
-  const tags = new Set()
+  const hasActiveServerFilter =
+    selectedAgents.value.length > 0 ||
+    selectedVulns.value.length > 0 ||
+    selectedPackages.value.length > 0 ||
+    selectedSeverities.value.length > 0 ||
+    selectedTags.value.length > 0 ||
+    (selectedStatus.value && selectedStatus.value !== 'all')
+
+  const agents = new Set(hasActiveServerFilter ? agentOptions.value : [])
+  const vulnIds = new Set(hasActiveServerFilter ? vulnOptions.value : [])
+  const packages = new Set(hasActiveServerFilter ? packageOptions.value : [])
+  const severities = new Set(hasActiveServerFilter ? severityOptions.value : [])
+  const tags = new Set(hasActiveServerFilter ? tagOptions.value : [])
 
   vulns.value.forEach(vuln => {
     if (vuln.agent_name) agents.add(vuln.agent_name)
@@ -1156,7 +1146,12 @@ const fetchVulns = async (connectionId = null) => {
       isServerPaginated.value = false
     }
   } catch (err) {
-    error.value = err.response?.data?.detail || 'No se pudieron cargar las vulnerabilidades.'
+    const detail = err.response?.data?.detail
+    if (Array.isArray(detail)) {
+      error.value = detail.map(d => d.msg || String(d)).join(' | ')
+    } else {
+      error.value = detail || 'No se pudieron cargar las vulnerabilidades.'
+    }
   } finally {
     loading.value = false
   }
@@ -1171,23 +1166,6 @@ const fetchConnections = async () => {
     }
   } catch (err) {
     connections.value = []
-  }
-}
-
-const syncVulns = async () => {
-  if (!selectedConnection.value) {
-    error.value = 'Selecciona una conexión antes de sincronizar.'
-    return
-  }
-  syncing.value = true
-  error.value = ''
-  try {
-    await vulnService.syncVulns(selectedConnection.value)
-    await fetchVulns()
-  } catch (err) {
-    error.value = err.response?.data?.detail || 'Error durante la sincronización con Wazuh. Verifica tu configuración en Admin Wazuh.'
-  } finally {
-    syncing.value = false
   }
 }
 
@@ -1264,23 +1242,23 @@ const getTimelineProgress = (vuln) => {
 
 const timeAgo = (date) => {
   if (!date) return 'N/A'
-  const seconds = Math.floor((new Date() - new Date(date)) / 1000)
-  
-  let interval = seconds / 31536000
-  if (interval > 1) return `Hace ${Math.floor(interval)} años`
-  
-  interval = seconds / 2592000
-  if (interval > 1) return `Hace ${Math.floor(interval)} meses`
-  
-  interval = seconds / 86400
-  if (interval > 1) return `Hace ${Math.floor(interval)} días`
-  
-  interval = seconds / 3600
-  if (interval > 1) return `Hace ${Math.floor(interval)} horas`
-  
-  interval = seconds / 60
-  if (interval > 1) return `Hace ${Math.floor(interval)} min`
-  
+  const seconds = Math.max(0, Math.floor((new Date() - new Date(date)) / 1000))
+
+  const years = Math.floor(seconds / 31536000)
+  if (years >= 1) return years === 1 ? 'Hace 1 año' : `Hace ${years} años`
+
+  const months = Math.floor(seconds / 2592000)
+  if (months >= 1) return months === 1 ? 'Hace 1 mes' : `Hace ${months} meses`
+
+  const days = Math.floor(seconds / 86400)
+  if (days >= 1) return days === 1 ? 'Hace 1 día' : `Hace ${days} días`
+
+  const hours = Math.floor(seconds / 3600)
+  if (hours >= 1) return hours === 1 ? 'Hace 1 hora' : `Hace ${hours} horas`
+
+  const minutes = Math.floor(seconds / 60)
+  if (minutes >= 1) return `Hace ${minutes} min`
+
   return 'Justo ahora'
 }
 
@@ -1299,7 +1277,13 @@ onMounted(async () => {
   }
   await fetchConnections()
   await fetchVulns(selectedConnection.value)
+})
 
+onUnmounted(() => {
+  if (highlightTimer) {
+    clearTimeout(highlightTimer)
+    highlightTimer = null
+  }
 })
 </script>
 
@@ -1330,32 +1314,6 @@ onMounted(async () => {
   font-size: 0.82rem;
   font-weight: 600;
 }
-.title-bar-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-.sync-connection-selector select {
-  min-width: 13rem;
-  padding: 0.42rem 0.65rem;
-  color: var(--text-main);
-  background: var(--bg-panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm, 6px);
-}
-
-.btn-sync-header {
-  padding: 0.42rem 0.95rem;
-  font-size: 0.82rem;
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  border-radius: var(--radius-sm, 6px);
-  white-space: nowrap;
-}
-
 .badge-viewer-notice-sm {
   padding: 0.35rem 0.75rem;
   font-size: 0.8rem;

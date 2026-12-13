@@ -135,6 +135,7 @@ describe('App.vue', () => {
     })
 
     it('navigates to config-user when clicking administrar usuarios', async () => {
+        localStorage.setItem('role', 'admin')
         const wrapper = mount(App, {
           global: {
             stubs: ['router-view', 'router-link']
@@ -151,6 +152,7 @@ describe('App.vue', () => {
     })
 
     it('navigates to config-wazuh when clicking wazuh config link', async () => {
+        localStorage.setItem('role', 'admin')
         const wrapper = mount(App, {
           global: {
             stubs: ['router-view', 'router-link']
@@ -164,6 +166,26 @@ describe('App.vue', () => {
         await configWazuhLink.trigger('click')
 
         expect(mockPush).toHaveBeenCalledWith('/config-wazuh')
+    })
+
+    it('renders Sincronización as 4th menu item for admin and navigates to /sync', async () => {
+        localStorage.setItem('role', 'admin')
+        const wrapper = mount(App, {
+          global: {
+            stubs: ['router-view', 'router-link']
+          }
+        })
+
+        const navItems = wrapper.findAll('.sidebar-nav .nav-item')
+        expect(navItems.map(el => el.text().trim())).toEqual([
+          'Dashboard',
+          'Administrar usuarios',
+          'Administrar conexiones Wazuh',
+          'Sincronización',
+        ])
+
+        await navItems[3].trigger('click')
+        expect(mockPush).toHaveBeenCalledWith('/sync')
     })
 
     it('renders change-password router-link in sidebar footer', () => {
@@ -202,7 +224,9 @@ describe('App.vue', () => {
 
         // As a viewer, admin links should not be visible
         const adminUsersLink = wrapper.findAll('.nav-item').find(el => el.text().includes('Administrar usuarios'))
+        const syncLink = wrapper.findAll('.nav-item').find(el => el.text().includes('Sincronización'))
         expect(adminUsersLink).toBeUndefined()
+        expect(syncLink).toBeUndefined()
     })
 
     it('toggles user menu dropdown in header and handles navigation and logout', async () => {

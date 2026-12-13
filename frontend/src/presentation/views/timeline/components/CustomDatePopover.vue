@@ -73,7 +73,7 @@
         <div
           v-for="mObj in monthsList"
           :key="mObj.key"
-          :id="mObj.id"
+          :data-month-key="mObj.id"
           class="cal-month-section"
         >
           <!-- Título del Mes -->
@@ -259,7 +259,7 @@ const scrollToActiveMonth = () => {
       month: new Date().getMonth()
     }
     const targetId = `cal-m-${parts.year}-${parts.month}`
-    const targetEl = document.getElementById(targetId)
+    const targetEl = scrollContainer.value.querySelector(`[data-month-key="${targetId}"]`)
     if (targetEl && scrollContainer.value) {
       const containerRect = scrollContainer.value.getBoundingClientRect()
       const targetRect = targetEl.getBoundingClientRect()
@@ -314,7 +314,7 @@ const selectToday = () => {
     selectDate(y, m, d)
   } else {
     // Si hoy está fuera del rango permitido, solo desplazarse hasta él sin seleccionar
-    const targetEl = document.getElementById(`cal-m-${y}-${m}`)
+    const targetEl = scrollContainer.value?.querySelector(`[data-month-key="cal-m-${y}-${m}"]`)
     if (targetEl && scrollContainer.value) {
       const containerRect = scrollContainer.value.getBoundingClientRect()
       const targetRect = targetEl.getBoundingClientRect()

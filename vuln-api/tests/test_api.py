@@ -201,7 +201,7 @@ def test_sync_vulnerabilities_success(mock_fetch, client, db_session):
 
 
 @patch("app.routers.wazuh_router.fetch_all_vulns")
-def test_sync_vulnerabilities_allows_authenticated_viewer(mock_fetch, client, db_session):
+def test_sync_vulnerabilities_forbids_viewer(mock_fetch, client, db_session):
     _create_user(db_session, username="viewer", password="viewer", role="viewer")
     conn = _create_connection(db_session)
     mock_fetch.return_value = _raw_vuln()
@@ -211,8 +211,8 @@ def test_sync_vulnerabilities_allows_authenticated_viewer(mock_fetch, client, db
         headers=_get_headers(client, username="viewer", password="viewer"),
     )
 
-    assert response.status_code == 200
-    assert response.json()["agent_id"] == "001"
+    assert response.status_code == 403
+    mock_fetch.assert_not_called()
 
 
 @patch("app.routers.wazuh_router.fetch_all_vulns")
@@ -1137,8 +1137,10 @@ def test_viewer_role_forbidden_actions(mock_fetch, client, db_session):
         f"/wazuh-connections/{conn.id}/sync?agent_id=001",
         headers=headers,
     )
-    assert res3.status_code == 200
-    assert res3.json()["agent_id"] == "001"
+    assert res3.status_code == 403
+
+    res4 = client.get("/wazuh-connections/sync-logs", headers=headers)
+    assert res4.status_code == 403
 
 
 @patch("app.routers.wazuh_router.fetch_all_vulns")
@@ -1185,3 +1187,195 @@ def test_vulns_query_filters(client, db_session):
         headers=headers
     )
     assert res.status_code == 200
+
+
+# Tarea 6: Pydantic strict filter validation, auth enforcement & JSON logging
+
+def test_vulns_strict_filter_rejects_invalid_payloads(client, db_session):
+    _create_user(db_session)
+    headers = _get_headers(client)
+
+    # Invalid CVE format / SQLi payload
+    assert client.get("/vulns?cve_id=' OR 1=1--", headers=headers).status_code == 422
+    assert client.get("/vulns?cve_id=INVALID-123", headers=headers).status_code == 422
+
+    # Invalid severity and status
+    assert client.get("/vulns?severity=ultra_mega", headers=headers).status_code == 422
+    assert client.get("/vulns?status=hacked", headers=headers).status_code == 422
+
+    # Exceeding max_length (128) or control characters
+    long_text = "a" * 129
+    assert client.get("/vulns", params={"search": long_text}, headers=headers).status_code == 422
+    assert client.get("/vulns", params={"agent_name": long_text}, headers=headers).status_code == 422
+    assert client.get("/vulns", params={"search": "bad\x00input"}, headers=headers).status_code == 422
+    assert client.get("/vulns", params={"package_name": "pkg\ninjection"}, headers=headers).status_code == 422
+
+    # Exceeding max list size (> 50)
+    many_agents = [("agent_name", f"agent-{i}") for i in range(51)]
+    assert client.get("/vulns", params=many_agents, headers=headers).status_code == 422
+
+    # Invalid ranges: date_from > date_to and score_min > score_max
+    assert client.get(
+        "/vulns",
+        params={"date_from": "2026-12-31T00:00:00Z", "date_to": "2026-01-01T00:00:00Z"},
+        headers=headers,
+    ).status_code == 422
+    assert client.get(
+        "/vulns",
+        params={"score_min": 8.0, "score_max": 3.0},
+        headers=headers,
+    ).status_code == 422
+
+
+def test_vulns_events_strict_filter_validation(client, db_session):
+    _create_user(db_session)
+    headers = _get_headers(client)
+
+    # Unauthenticated returns 401
+    assert client.get("/vulns/events").status_code == 401
+
+    # Valid case-insensitive event_type and CVE
+    res_ok = client.get(
+        "/vulns/events",
+        params={
+            "event_type": "detected",
+            "cve_id": "cve-2026-0001",
+            "agent_id": "001",
+            "from": "2026-01-01T00:00:00Z",
+            "to": "2026-12-31T23:59:59Z",
+        },
+        headers=headers,
+    )
+    assert res_ok.status_code == 200
+
+    # Invalid event_type, cve_id, control char in agent_id, and inverted date range
+    assert client.get("/vulns/events?event_type=INVALID", headers=headers).status_code == 422
+    assert client.get("/vulns/events?cve_id=DROP TABLE", headers=headers).status_code == 422
+    assert client.get("/vulns/events", params={"agent_id": "001\x00"}, headers=headers).status_code == 422
+    assert client.get(
+        "/vulns/events",
+        params={"from": "2026-12-31T00:00:00Z", "to": "2026-01-01T00:00:00Z"},
+        headers=headers,
+    ).status_code == 422
+
+
+def test_vulns_default_password_user_gets_403(client, db_session):
+    _create_user(db_session, username="default_pw_user", is_default_password=True)
+    headers = _get_headers(client, username="default_pw_user", password="admin")
+    assert client.get("/vulns", headers=headers).status_code == 403
+
+
+def test_json_log_formatter_and_configuration():
+    import json
+    import logging
+    from app.logging_config import JsonLogFormatter, configure_json_logging
+
+    formatter = JsonLogFormatter()
+    record = logging.LogRecord(
+        name="test.logger",
+        level=logging.INFO,
+        pathname=__file__,
+        lineno=1,
+        msg="Request handled",
+        args=(),
+        exc_info=None,
+    )
+    record.method = "GET"
+    record.path = "/vulns"
+    record.status_code = 200
+    record.duration_ms = 12.5
+    parsed = json.loads(formatter.format(record))
+    assert parsed["level"] == "INFO"
+    assert parsed["message"] == "Request handled"
+    assert parsed["method"] == "GET"
+    assert parsed["status_code"] == 200
+    assert "timestamp" in parsed
+
+    # Exception formatting
+    try:
+        raise ValueError("boom")
+    except ValueError:
+        import sys
+        err_record = logging.LogRecord(
+            name="test.logger",
+            level=logging.ERROR,
+            pathname=__file__,
+            lineno=2,
+            msg="Failure",
+            args=(),
+            exc_info=sys.exc_info(),
+        )
+    parsed_err = json.loads(formatter.format(err_record))
+    assert "ValueError: boom" in parsed_err["exception"]
+
+    configured = configure_json_logging()
+    assert configured.name == "vuln_api"
+    assert logging.getLogger("uvicorn.access").disabled is True
+
+
+def test_auth_jwt_secret_fail_fast(monkeypatch):
+    import importlib
+    from app import auth as auth_module
+
+    monkeypatch.delenv("JWT_SECRET", raising=False)
+    with pytest.raises(RuntimeError, match="JWT_SECRET"):
+        importlib.reload(auth_module)
+
+    monkeypatch.setenv("JWT_SECRET", "test-only-jwt-secret-key-for-pytest")
+    importlib.reload(auth_module)
+
+
+@patch("app.routers.wazuh_router.fetch_all_vulns", return_value=MOCK_VULN)
+def test_sync_logs_audit_success_error_pagination_and_retention(mock_fetch, client, db_session):
+    from app.models import SyncLog
+
+    _create_user(db_session)
+    conn1 = _create_connection(db_session, name="wazuh-prod")
+    conn2 = _create_connection(db_session, name="wazuh-lab")
+    headers = _get_headers(client)
+
+    # Unauthenticated access returns 401
+    assert client.get("/wazuh-connections/sync-logs").status_code == 401
+
+    # Empty initially
+    empty_res = client.get("/wazuh-connections/sync-logs", headers=headers)
+    assert empty_res.status_code == 200
+    assert empty_res.json()["latest"] is None
+    assert empty_res.json()["total"] == 0
+    assert empty_res.json()["items"] == []
+
+    # Successful sync creates SUCCESS log
+    sync_ok = client.post(f"/wazuh-connections/{conn1.id}/sync", headers=headers)
+    assert sync_ok.status_code == 200
+
+    # Failed sync (502) creates ERROR log
+    mock_fetch.side_effect = RuntimeError("indexer down")
+    sync_fail = client.post(f"/wazuh-connections/{conn2.id}/sync", headers=headers)
+    assert sync_fail.status_code == 502
+
+    # List all logs with pagination
+    page1 = client.get("/wazuh-connections/sync-logs?page=1&page_size=1", headers=headers).json()
+    assert page1["total"] == 2
+    assert page1["latest"]["connection_name"] == "wazuh-lab"
+    assert page1["latest"]["status"] == "ERROR"
+    assert page1["latest"]["username"] == "admin"
+    assert len(page1["items"]) == 1
+
+    page2 = client.get("/wazuh-connections/sync-logs?page=2&page_size=1", headers=headers).json()
+    assert page2["items"][0]["connection_name"] == "wazuh-prod"
+    assert page2["items"][0]["status"] == "SUCCESS"
+    assert page2["items"][0]["synced_count"] == 1
+
+    # Filter by connection_id
+    filtered = client.get(
+        f"/wazuh-connections/sync-logs?connection_id={conn1.id}", headers=headers
+    ).json()
+    assert filtered["total"] == 1
+    assert filtered["items"][0]["connection_name"] == "wazuh-prod"
+
+    # Audit log survives connection deletion with connection_id=None
+    del_res = client.delete(f"/wazuh-connections/{conn1.id}", headers=headers)
+    assert del_res.status_code == 200
+    remaining = db_session.query(SyncLog).filter(SyncLog.connection_name == "wazuh-prod").one()
+    assert remaining.connection_id is None
+    assert remaining.username == "admin"

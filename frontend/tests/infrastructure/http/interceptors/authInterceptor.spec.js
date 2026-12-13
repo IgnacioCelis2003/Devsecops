@@ -13,6 +13,9 @@ describe('authInterceptor.js', () => {
             interceptors: {
                 request: {
                     use: vi.fn()
+                },
+                response: {
+                    use: vi.fn()
                 }
             }
         }
@@ -57,5 +60,34 @@ describe('authInterceptor.js', () => {
         const resultConfig = interceptorFn(config)
 
         expect(resultConfig.headers.Authorization).toBeUndefined()
+    })
+
+    it('debe limpiar localStorage cuando una respuesta devuelve 401 fuera de /auth/login', async () => {
+        setupAuthInterceptor(mockApiClient)
+        const errorHandler = mockApiClient.interceptors.response.use.mock.calls[0][1]
+
+        localStorage.setItem('token', 'expired-token')
+        localStorage.setItem('username', 'admin')
+        localStorage.setItem('role', 'admin')
+        localStorage.setItem('must_change_password', 'true')
+
+        const err = { response: { status: 401 }, config: { url: '/vulns' } }
+        await expect(errorHandler(err)).rejects.toEqual(err)
+
+        expect(localStorage.getItem('token')).toBeNull()
+        expect(localStorage.getItem('username')).toBeNull()
+        expect(localStorage.getItem('role')).toBeNull()
+        expect(localStorage.getItem('must_change_password')).toBeNull()
+    })
+
+    it('NO debe limpiar localStorage si el 401 proviene de /auth/login', async () => {
+        setupAuthInterceptor(mockApiClient)
+        const errorHandler = mockApiClient.interceptors.response.use.mock.calls[0][1]
+
+        localStorage.setItem('token', 'existing-token')
+        const err = { response: { status: 401 }, config: { url: '/auth/login' } }
+        await expect(errorHandler(err)).rejects.toEqual(err)
+
+        expect(localStorage.getItem('token')).toBe('existing-token')
     })
 })

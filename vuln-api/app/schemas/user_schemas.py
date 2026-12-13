@@ -14,3 +14,4 @@ class UpdateUserRequest(BaseModel):
     role: Optional[str] = None
     tags: Optional[List[str]] = None
     is_active: Optional[bool] = None
+    password: Optional[str] = None

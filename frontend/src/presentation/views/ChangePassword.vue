@@ -117,11 +117,12 @@ const handleChangePassword = async () => {
       confirm_password: confirmPassword.value
     })
 
+    localStorage.removeItem('must_change_password')
     success.value = 'Contraseña actualizada correctamente.'
     router.push('/dashboard')
 
   } catch (err) {
-    if (err.response && err.response.data.detail) {
+    if (err.response?.data?.detail) {
       error.value = err.response.data.detail
     } else {
       error.value = 'Error al cambiar la contraseña.'

@@ -96,6 +96,24 @@ SELECT create_hypertable(
     if_not_exists => TRUE
 );
 
+CREATE TABLE IF NOT EXISTS sync_logs (
+    id SERIAL PRIMARY KEY,
+    connection_id INTEGER REFERENCES wazuh_connections(id) ON DELETE SET NULL,
+    connection_name VARCHAR NOT NULL,
+    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    username VARCHAR NOT NULL,
+    status VARCHAR NOT NULL,
+    synced_count INTEGER NOT NULL DEFAULT 0,
+    details TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS ix_sync_logs_created_at
+    ON sync_logs (created_at DESC);
+
+CREATE INDEX IF NOT EXISTS ix_sync_logs_connection_created
+    ON sync_logs (connection_id, created_at DESC);
+
 CREATE INDEX IF NOT EXISTS ix_user_interactions_endpoint
     ON user_interactions (endpoint);
 
