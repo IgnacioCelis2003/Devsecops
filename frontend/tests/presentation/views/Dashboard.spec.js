@@ -1312,5 +1312,104 @@ describe('Dashboard.vue', () => {
             expect(lastCallParams.dateFrom).toBe('2026-01-01T00:00:00Z')
             expect(lastCallParams.dateTo).toBe('2026-12-31T23:59:59.999Z')
         })
+
+        it('covers TimelineMatrixGrid emits, search debounce, server-paginated evolution, 422 errors, and unmount cleanup', async () => {
+            vi.useFakeTimers()
+            const nowIso = new Date().toISOString()
+            const oldIso = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString()
+            const serverItems = [
+                {
+                    id: 201,
+                    cve_id: 'CVE-2026-2001',
+                    severity: 'critical',
+                    status: 'ACTIVE',
+                    agent_name: 'srv-1',
+                    package_name: 'openssl',
+                    first_seen: nowIso,
+                    last_seen: nowIso,
+                    detected_at: nowIso
+                },
+                {
+                    id: 202,
+                    cve_id: 'CVE-2026-2002',
+                    severity: 'high',
+                    status: 'ACTIVE',
+                    agent_name: 'srv-2',
+                    package_name: 'curl',
+                    first_seen: oldIso,
+                    last_seen: nowIso,
+                    detected_at: oldIso
+                }
+            ]
+            vulnService.getVulns.mockResolvedValue({ data: { items: serverItems, total: 20 } })
+            const wrapper = mount(Dashboard)
+            await flushPromises()
+
+            // Test child TimelineMatrixGrid emits wired in Dashboard template
+            const grid = wrapper.findComponent({ name: 'TimelineMatrixGrid' })
+            grid.vm.$emit('update:selected-cves', ['CVE-2026-2001'])
+            grid.vm.$emit('update:selected-packages', ['openssl'])
+            grid.vm.$emit('update:selected-evolution', 'new')
+            grid.vm.$emit('update:date-range', { dateFrom: '2026-01-01', dateTo: '2026-12-31' })
+            grid.vm.$emit('update:date-range', { dateFrom: '2026-01-01', dateTo: '2026-12-31' }) // same range no-op
+            grid.vm.$emit('update:search-query', 'open')
+            grid.vm.$emit('update:search-query', 'openssl') // clears previous debounce timer
+            vi.advanceTimersByTime(350)
+            await flushPromises()
+
+            expect(wrapper.vm.selectedVulns).toEqual(['CVE-2026-2001'])
+            expect(wrapper.vm.selectedPackages).toEqual(['openssl'])
+            expect(wrapper.vm.selectedEvolution).toBe('new')
+            expect(wrapper.vm.searchQuery).toBe('openssl')
+
+            // Server-paginated evolution filtering & totalRecordsDisplay
+            expect(wrapper.vm.isServerPaginated).toBe(true)
+            expect(wrapper.vm.paginatedVulns.length).toBe(1)
+            expect(wrapper.vm.totalRecordsDisplay).toBe(1)
+
+            // fetchVulns with selectedEvolution === 'remediated'
+            wrapper.vm.selectedStatus = 'all'
+            wrapper.vm.selectedEvolution = 'remediated'
+            await wrapper.vm.fetchVulns()
+            expect(vulnService.getVulns.mock.calls.at(-1)[0].status).toEqual(['RESOLVED', 'MITIGATED'])
+
+            // fetchVulns with selectedEvolution === 'persistent'
+            wrapper.vm.selectedEvolution = 'persistent'
+            await wrapper.vm.fetchVulns()
+            expect(vulnService.getVulns.mock.calls.at(-1)[0].status).toEqual(['ACTIVE'])
+
+            // 422 array detail formatting
+            vulnService.getVulns.mockRejectedValueOnce({
+                response: { data: { detail: [{ msg: 'cve_id inválido' }, { msg: 'rango inválido' }] } }
+            })
+            await wrapper.vm.fetchVulns()
+            expect(wrapper.vm.error).toBe('cve_id inválido | rango inválido')
+
+            // Remaining getEvolutionState & matchesDateRange / matchesSearch branches
+            expect(wrapper.vm.getEvolutionState({ status: 'NEW' })).toBe('new')
+            expect(wrapper.vm.getEvolutionState({ status: 'PERSISTENT' })).toBe('persistent')
+            expect(wrapper.vm.getEvolutionState({ status: 'ACTIVE', first_seen: nowIso })).toBe('new')
+            expect(wrapper.vm.getEvolutionState({ status: 'ACTIVE', first_seen: oldIso })).toBe('persistent')
+
+            wrapper.vm.dateFrom = '2026-06-01'
+            wrapper.vm.dateTo = '2026-06-30'
+            expect(wrapper.vm.matchesDateRange({})).toBe(false)
+            expect(wrapper.vm.matchesDateRange({ detected_at: 'not-a-date' })).toBe(false)
+            expect(wrapper.vm.matchesDateRange({ detected_at: '2026-05-01T00:00:00Z' })).toBe(false)
+            expect(wrapper.vm.matchesDateRange({ detected_at: '2026-07-01T00:00:00Z' })).toBe(false)
+            expect(wrapper.vm.matchesDateRange({ detected_at: '2026-06-15T00:00:00Z' })).toBe(true)
+
+            wrapper.vm.searchQuery = 'curl'
+            expect(wrapper.vm.matchesSearch(serverItems[1])).toBe(true)
+            expect(wrapper.vm.matchesSearch(serverItems[0])).toBe(false)
+
+            // Trigger active highlightTimer + active searchDebounceTimer before unmount
+            wrapper.vm.onMatrixVulnSelect(201)
+            wrapper.vm.onMatrixVulnSelect(202)
+            wrapper.vm.onSearchQueryInput('pending-search')
+            wrapper.unmount()
+
+            vi.useRealTimers()
+        })
     })
 })
