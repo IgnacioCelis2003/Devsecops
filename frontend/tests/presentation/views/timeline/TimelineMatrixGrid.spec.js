@@ -380,4 +380,124 @@ describe('TimelineMatrixGrid.vue', () => {
     wrapper.vm.rangeEndDate = ''
     expect(wrapper.vm.shiftDays('', 5)).toBe('')
   })
+
+  it('toggles CVE and package filters, filters search lists, and emits date-range', async () => {
+    const wrapper = mount(TimelineMatrixGrid, {
+      props: {
+        ...defaultProps,
+        cveOptions: ['CVE-2023-1234', 'CVE-2023-5678'],
+        packageOptions: ['bash', 'curl', 'openssl']
+      }
+    })
+
+    wrapper.vm.search.cve = '1234'
+    expect(wrapper.vm.filteredCves).toEqual(['CVE-2023-1234'])
+
+    wrapper.vm.search.package = 'ssl'
+    expect(wrapper.vm.filteredPackages).toEqual(['openssl'])
+
+    wrapper.vm.toggleCve('CVE-2023-1234')
+    expect(wrapper.emitted('update:selected-cves')?.[0]).toEqual([['CVE-2023-1234']])
+
+    wrapper.vm.togglePackage('bash')
+    expect(wrapper.emitted('update:selected-packages')?.[0]).toEqual([['bash']])
+
+    wrapper.vm.granularity = 'range'
+    wrapper.vm.rangeStartDate = '2026-03-01'
+    wrapper.vm.rangeEndDate = '2026-03-15'
+    await wrapper.vm.$nextTick()
+    expect(wrapper.emitted('update:date-range')?.[0]).toEqual([{ dateFrom: '2026-03-01', dateTo: '2026-03-15' }])
+
+    wrapper.vm.resetAllFilters()
+    expect(wrapper.emitted('update:selected-cves')?.at(-1)).toEqual([[]])
+    expect(wrapper.emitted('update:selected-packages')?.at(-1)).toEqual([[]])
+    expect(wrapper.emitted('update:selected-evolution')?.at(-1)).toEqual(['all'])
+    expect(wrapper.emitted('update:search-query')?.at(-1)).toEqual([''])
+  })
+
+  it('does not project active vulnerabilities into future time slots', () => {
+    const wrapper = mount(TimelineMatrixGrid, {
+      props: defaultProps
+    })
+
+    const futureStart = Date.now() + 60 * 24 * 60 * 60 * 1000
+    const futureEnd = futureStart + 30 * 24 * 60 * 60 * 1000
+    const activeVuln = {
+      id: 99,
+      status: 'ACTIVE',
+      first_seen: '2026-01-01T00:00:00Z'
+    }
+
+    expect(wrapper.vm.resolveCell(activeVuln, futureStart, futureEnd).status).toBe('NONE')
+  })
+
+  it('exercises CVE, Software, Evolution, Search DOM controls and date-range reset', async () => {
+    const wrapper = mount(TimelineMatrixGrid, {
+      props: {
+        ...defaultProps,
+        cveOptions: ['CVE-2023-1234', 'CVE-2023-5678'],
+        selectedCves: ['CVE-2023-1234'],
+        packageOptions: ['bash', 'curl'],
+        selectedPackages: ['bash'],
+        selectedEvolution: 'new',
+        searchQuery: 'bash'
+      }
+    })
+
+    expect(wrapper.vm.hasActiveFilters).toBe(true)
+
+    // Remove existing selected CVE and package
+    wrapper.vm.toggleCve('CVE-2023-1234')
+    expect(wrapper.emitted('update:selected-cves')?.[0]).toEqual([[]])
+    wrapper.vm.togglePackage('bash')
+    expect(wrapper.emitted('update:selected-packages')?.[0]).toEqual([[]])
+
+    // Open CVE dropdown and interact with its DOM controls
+    const filterButtons = wrapper.findAll('.inline-filter-btn')
+    // Order: Severidad (0), Equipos (1), Etiquetas (2), CVE (3), Software (4)
+    await filterButtons[3].trigger('click')
+    expect(wrapper.vm.dropdowns.cves).toBe(true)
+    const cveSearch = wrapper.find('#search-matrix-cve')
+    await cveSearch.setValue('1234')
+    const cvePopovers = wrapper.findAll('.tray-popover')
+    const cveActions = cvePopovers[cvePopovers.length - 1].findAll('.tray-popover-actions button')
+    await cveActions[0].trigger('click')
+    await cveActions[1].trigger('click')
+    const cveCheckboxes = cvePopovers[cvePopovers.length - 1].findAll('input[type="checkbox"]')
+    await cveCheckboxes[0].trigger('change')
+
+    // Open Software dropdown and interact with its DOM controls
+    await filterButtons[4].trigger('click')
+    expect(wrapper.vm.dropdowns.packages).toBe(true)
+    const pkgSearch = wrapper.find('#search-matrix-package')
+    await pkgSearch.setValue('bash')
+    const allPopovers = wrapper.findAll('.tray-popover')
+    const pkgPopover = allPopovers[allPopovers.length - 1]
+    const pkgActions = pkgPopover.findAll('.tray-popover-actions button')
+    await pkgActions[0].trigger('click')
+    await pkgActions[1].trigger('click')
+    const pkgCheckboxes = pkgPopover.findAll('input[type="checkbox"]')
+    await pkgCheckboxes[0].trigger('change')
+
+    // Evolution select
+    const evoSelect = wrapper.find('select[aria-label="Filtrar por evolución temporal"]')
+    await evoSelect.setValue('persistent')
+    expect(wrapper.emitted('update:selected-evolution')?.at(-1)).toEqual(['persistent'])
+
+    // Global search input & clear button
+    const globalSearch = wrapper.find('#search-matrix-global')
+    await globalSearch.setValue('openssl')
+    expect(wrapper.emitted('update:search-query')?.[0]).toEqual(['openssl'])
+    await wrapper.find('.inline-search-clear').trigger('click')
+    expect(wrapper.emitted('update:search-query')?.at(-1)).toEqual([''])
+
+    // Switching granularity from range back to year clears date-range
+    wrapper.vm.granularity = 'range'
+    wrapper.vm.rangeStartDate = '2026-03-01'
+    wrapper.vm.rangeEndDate = '2026-03-10'
+    await wrapper.vm.$nextTick()
+    wrapper.vm.granularity = 'year'
+    await wrapper.vm.$nextTick()
+    expect(wrapper.emitted('update:date-range')?.at(-1)).toEqual([{ dateFrom: '', dateTo: '' }])
+  })
 })

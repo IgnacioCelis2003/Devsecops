@@ -21,7 +21,7 @@
 
       <!-- Matriz Temporal Estilo Gantt con Barra Maestra Integrada (Opción A) -->
       <TimelineMatrixGrid
-        :vulns="vulns"
+        :vulns="displayedTimelineVulns"
         :loading="loading"
         :connections="connections"
         :selected-connection="selectedConnection"
@@ -31,11 +31,19 @@
         :selected-severities="selectedSeverities"
         :tag-options="tagOptions"
         :selected-tags="selectedTags"
+        :cve-options="vulnOptions"
+        :selected-cves="selectedVulns"
+        :package-options="packageOptions"
+        :selected-packages="selectedPackages"
+        :selected-evolution="selectedEvolution"
+        :search-query="searchQuery"
         :selected-status="selectedStatus"
         :total-records="totalRecordsDisplay"
         :active-count="activeCount"
         :mitigated-count="mitigatedCount"
         :resolved-count="resolvedCount"
+        :new-count="newCount"
+        :persistent-count="persistentCount"
         :current-page="currentPage"
         :total-pages="totalPages"
         :items-per-page="itemsPerPage"
@@ -44,6 +52,11 @@
         @update:selected-agents="selectedAgents = $event"
         @update:selected-severities="selectedSeverities = $event"
         @update:selected-tags="selectedTags = $event"
+        @update:selected-cves="selectedVulns = $event"
+        @update:selected-packages="selectedPackages = $event"
+        @update:selected-evolution="setEvolutionFilter"
+        @update:search-query="onSearchQueryInput"
+        @update:date-range="onDateRangeUpdate"
         @update:selected-status="setStatusFilter"
         @update:items-per-page="itemsPerPage = $event"
         @prev-page="prevPage"
@@ -393,7 +406,16 @@
 
                 <!-- 4. CVE ID -->
                 <td v-if="isColVisible('cve_id')" class="font-medium text-black">
-                  <code>{{ vuln.cve_id || 'N/A' }}</code>
+                  <div class="cve-cell-wrap">
+                    <code>{{ vuln.cve_id || 'N/A' }}</code>
+                    <span
+                      class="badge-evolution"
+                      :class="getEvolutionBadgeClass(getEvolutionState(vuln))"
+                      :title="`Evolución temporal: ${getEvolutionLabel(getEvolutionState(vuln))}`"
+                    >
+                      {{ getEvolutionLabel(getEvolutionState(vuln)) }}
+                    </span>
+                  </div>
                 </td>
 
                 <!-- 5. Estado -->
@@ -724,6 +746,11 @@ const selectedPackages = ref([])
 const selectedSeverities = ref([])
 const selectedTags = ref([])
 const selectedStatus = ref('all') // 'all' | 'active' | 'resolved'
+const selectedEvolution = ref('all') // 'all' | 'new' | 'persistent' | 'remediated'
+const searchQuery = ref('')
+const dateFrom = ref('')
+const dateTo = ref('')
+let searchDebounceTimer = null
 const scoreMin = ref('')
 const scoreMax = ref('')
 
@@ -758,6 +785,65 @@ const resolvedCount = computed(() => {
 const mitigatedCount = computed(() => {
   return vulns.value.filter(v => (v.status || '').toUpperCase() === 'MITIGATED').length
 })
+
+const getEvolutionState = (vuln) => {
+  const status = (vuln?.status || 'ACTIVE').toUpperCase()
+  if (['RESOLVED', 'MITIGATED', 'FIXED', 'REMEDIATED'].includes(status)) return 'remediated'
+  if (status === 'NEW') return 'new'
+  if (status === 'PERSISTENT') return 'persistent'
+  if (vuln?.dwell_time_days !== undefined && vuln?.dwell_time_days !== null) {
+    return vuln.dwell_time_days < 1 ? 'new' : 'persistent'
+  }
+  if (vuln?.first_seen && vuln?.last_seen) {
+    const diffMs = Math.abs(new Date(vuln.last_seen).getTime() - new Date(vuln.first_seen).getTime())
+    if (!Number.isNaN(diffMs)) {
+      return diffMs < 24 * 60 * 60 * 1000 ? 'new' : 'persistent'
+    }
+  }
+  return isNew(vuln?.first_seen) ? 'new' : 'persistent'
+}
+
+const getEvolutionLabel = (state) => {
+  if (state === 'new') return 'Nueva'
+  if (state === 'remediated') return 'Remediada'
+  return 'Persistente'
+}
+
+const getEvolutionBadgeClass = (state) => {
+  if (state === 'new') return 'badge-evolution-new'
+  if (state === 'remediated') return 'badge-evolution-remediated'
+  return 'badge-evolution-persistent'
+}
+
+const newCount = computed(() => {
+  return vulns.value.filter(v => getEvolutionState(v) === 'new').length
+})
+
+const persistentCount = computed(() => {
+  return vulns.value.filter(v => getEvolutionState(v) === 'persistent').length
+})
+
+const setEvolutionFilter = (val) => {
+  selectedEvolution.value = val || 'all'
+  currentPage.value = 1
+}
+
+const onSearchQueryInput = (val) => {
+  searchQuery.value = val || ''
+  if (searchDebounceTimer) {
+    clearTimeout(searchDebounceTimer)
+  }
+  searchDebounceTimer = setTimeout(() => {
+    searchDebounceTimer = null
+    onFilterOrSortChange()
+  }, 300)
+}
+
+const onDateRangeUpdate = ({ dateFrom: from = '', dateTo: to = '' } = {}) => {
+  if (from === dateFrom.value && to === dateTo.value) return
+  dateFrom.value = from
+  dateTo.value = to
+}
 
 const setStatusFilter = (val) => {
   selectedStatus.value = val
@@ -836,7 +922,10 @@ const updateFilterOptions = () => {
     selectedPackages.value.length > 0 ||
     selectedSeverities.value.length > 0 ||
     selectedTags.value.length > 0 ||
-    (selectedStatus.value && selectedStatus.value !== 'all')
+    (selectedStatus.value && selectedStatus.value !== 'all') ||
+    (selectedEvolution.value && selectedEvolution.value !== 'all') ||
+    Boolean(searchQuery.value && searchQuery.value.trim()) ||
+    Boolean(dateFrom.value || dateTo.value)
 
   const agents = new Set(hasActiveServerFilter ? agentOptions.value : [])
   const vulnIds = new Set(hasActiveServerFilter ? vulnOptions.value : [])
@@ -909,8 +998,48 @@ const matchesTags = (vuln) => {
   return selectedTags.value.some(tag => vuln.tags.includes(tag))
 }
 
+const matchesEvolution = (vuln) => {
+  if (!selectedEvolution.value || selectedEvolution.value === 'all') return true
+  return getEvolutionState(vuln) === selectedEvolution.value
+}
+
+const matchesSearch = (vuln) => {
+  const term = (searchQuery.value || '').trim().toLowerCase()
+  if (!term) return true
+  return [
+    vuln.cve_id,
+    vuln.agent_name,
+    vuln.agent_id,
+    vuln.package_name,
+    vuln.description
+  ].some(field => String(field || '').toLowerCase().includes(term))
+}
+
+const matchesDateRange = (vuln) => {
+  if (!dateFrom.value && !dateTo.value) return true
+  const rawDate = vuln.detected_at || vuln.first_seen
+  if (!rawDate) return false
+  const ts = new Date(rawDate).getTime()
+  if (Number.isNaN(ts)) return false
+  if (dateFrom.value) {
+    const fromMs = new Date(`${dateFrom.value}T00:00:00Z`).getTime()
+    if (ts < fromMs) return false
+  }
+  if (dateTo.value) {
+    const toMs = new Date(`${dateTo.value}T23:59:59.999Z`).getTime()
+    if (ts > toMs) return false
+  }
+  return true
+}
+
 const totalRecordsDisplay = computed(() => {
-  return isServerPaginated.value ? totalRecords.value : sortedVulns.value.length
+  if (isServerPaginated.value) {
+    if (selectedEvolution.value === 'new' || selectedEvolution.value === 'persistent') {
+      return paginatedVulns.value.length
+    }
+    return totalRecords.value
+  }
+  return sortedVulns.value.length
 })
 
 const filteredVulns = computed(() => {
@@ -925,7 +1054,10 @@ const filteredVulns = computed(() => {
            matchesSeverity(vuln) &&
            matchesScore(vuln) &&
            matchesStatus(vuln) &&
-           matchesTags(vuln)
+           matchesTags(vuln) &&
+           matchesEvolution(vuln) &&
+           matchesSearch(vuln) &&
+           matchesDateRange(vuln)
   })
 })
 
@@ -951,12 +1083,22 @@ const totalPages = computed(() => {
 
 const paginatedVulns = computed(() => {
   if (isServerPaginated.value) {
+    if (selectedEvolution.value === 'new' || selectedEvolution.value === 'persistent') {
+      return vulns.value.filter(v => getEvolutionState(v) === selectedEvolution.value)
+    }
     return vulns.value
   }
   const size = itemsPerPage.value || 50
   const start = (currentPage.value - 1) * size
   const end = start + size
   return sortedVulns.value.slice(start, end)
+})
+
+const displayedTimelineVulns = computed(() => {
+  if (isServerPaginated.value) {
+    return paginatedVulns.value
+  }
+  return filteredVulns.value
 })
 
 const visiblePages = computed(() => {
@@ -1032,6 +1174,9 @@ watch([
   selectedSeverities,
   selectedTags,
   selectedStatus,
+  selectedEvolution,
+  dateFrom,
+  dateTo,
   scoreMin,
   scoreMax,
   sortKey,
@@ -1058,6 +1203,10 @@ const onConnectionChange = async () => {
   selectedPackages.value = []
   selectedSeverities.value = []
   selectedTags.value = []
+  selectedEvolution.value = 'all'
+  searchQuery.value = ''
+  dateFrom.value = ''
+  dateTo.value = ''
   scoreMin.value = ''
   scoreMax.value = ''
   // Sincronizar inventario completo con la conexión seleccionada (Backend Server-Side)
@@ -1073,6 +1222,10 @@ const clearFilters = () => {
   selectedSeverities.value = []
   selectedTags.value = []
   selectedStatus.value = 'all'
+  selectedEvolution.value = 'all'
+  searchQuery.value = ''
+  dateFrom.value = ''
+  dateTo.value = ''
   scoreMin.value = ''
   scoreMax.value = ''
 }
@@ -1100,6 +1253,12 @@ const fetchVulns = async (connectionId = null) => {
       } else if (selectedStatus.value === 'resolved') {
         params.status = ['RESOLVED', 'MITIGATED']
       }
+    } else if (selectedEvolution.value && selectedEvolution.value !== 'all') {
+      if (selectedEvolution.value === 'remediated') {
+        params.status = ['RESOLVED', 'MITIGATED']
+      } else {
+        params.status = ['ACTIVE']
+      }
     }
     if (selectedSeverities.value && selectedSeverities.value.length > 0) {
       params.severity = selectedSeverities.value
@@ -1115,6 +1274,15 @@ const fetchVulns = async (connectionId = null) => {
     }
     if (selectedTags.value && selectedTags.value.length > 0) {
       params.tags = selectedTags.value
+    }
+    if (searchQuery.value && searchQuery.value.trim()) {
+      params.search = searchQuery.value.trim()
+    }
+    if (dateFrom.value) {
+      params.dateFrom = `${dateFrom.value}T00:00:00Z`
+    }
+    if (dateTo.value) {
+      params.dateTo = `${dateTo.value}T23:59:59.999Z`
     }
     if (scoreMin.value !== '' && scoreMin.value != null) {
       params.scoreMin = Number(scoreMin.value)
@@ -1283,6 +1451,10 @@ onUnmounted(() => {
   if (highlightTimer) {
     clearTimeout(highlightTimer)
     highlightTimer = null
+  }
+  if (searchDebounceTimer) {
+    clearTimeout(searchDebounceTimer)
+    searchDebounceTimer = null
   }
 })
 </script>
@@ -2322,5 +2494,40 @@ th {
   background-color: rgba(99, 102, 241, 0.25) !important;
   outline: 2px solid var(--primary);
   transition: all 0.4s ease;
+}
+
+.cve-cell-wrap {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.badge-evolution {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.badge-evolution-new {
+  background: rgba(56, 189, 248, 0.15);
+  color: #0284c7;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+
+.badge-evolution-persistent {
+  background: rgba(251, 146, 60, 0.15);
+  color: #c2410c;
+  border: 1px solid rgba(251, 146, 60, 0.35);
+}
+
+.badge-evolution-remediated {
+  background: rgba(52, 211, 153, 0.15);
+  color: #047857;
+  border: 1px solid rgba(52, 211, 153, 0.35);
 }
 </style>
