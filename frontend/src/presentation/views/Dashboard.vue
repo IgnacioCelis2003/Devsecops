@@ -77,26 +77,8 @@
           <span class="count-pill">{{ totalRecordsDisplay }} CVEs filtrados</span>
         </div>
 
-        <!-- Acciones derechas: Agentes Monitoreados + Selector de Columnas Visibles -->
-        <div class="table-header-actions">
-          <button
-            type="button"
-            class="btn-col-picker btn-agents-toggle"
-            :class="{ 'btn-col-picker-active': showAgentsPanel }"
-            @click="showAgentsPanel = !showAgentsPanel"
-            title="Ver resumen de agentes monitoreados y su estado operacional"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
-              <line x1="8" y1="21" x2="16" y2="21"></line>
-              <line x1="12" y1="17" x2="12" y2="21"></line>
-            </svg>
-            <span class="btn-picker-text">Agentes</span>
-            <span class="col-counter-pill">{{ monitoredAgents.length }}</span>
-          </button>
-
-          <!-- Selector de Columnas Visibles (Top Right) -->
-          <div class="col-picker-container" v-click-outside="closeColumnPicker">
+        <!-- Selector de Columnas Visibles (Top Right) -->
+        <div class="col-picker-container" v-click-outside="closeColumnPicker">
           <button
             type="button"
             class="btn-col-picker"
@@ -173,47 +155,6 @@
             </div>
 
           </div>
-        </div>
-        </div>
-      </div>
-
-      <!-- Panel Colapsable de Agentes Monitoreados (Estado Operacional) -->
-      <div v-if="showAgentsPanel" class="card agents-summary-panel fade-in">
-        <div class="agents-panel-header">
-          <span class="agents-panel-title">Agentes Monitoreados ({{ monitoredAgents.length }})</span>
-          <span class="agents-panel-hint">Haz clic en un agente para filtrar sus vulnerabilidades</span>
-        </div>
-        <div v-if="monitoredAgents.length > 0" class="agents-cards-grid">
-          <button
-            v-for="agent in monitoredAgents"
-            :key="agent.key"
-            type="button"
-            class="agent-status-card"
-            :class="{ 'is-selected': selectedAgents.includes(agent.agent_name) }"
-            @click="toggleAgentQuickFilter(agent.agent_name)"
-          >
-            <div class="agent-card-top">
-              <span class="agent-card-name" :title="agent.agent_name">{{ agent.agent_name }}</span>
-              <span
-                class="agent-op-badge"
-                :class="agent.operationalStatus === 'active' ? 'agent-op-active' : 'agent-op-disconnected'"
-              >
-                {{ agent.operationalStatus === 'active' ? 'Activo' : 'Sin reporte' }}
-              </span>
-            </div>
-            <div class="agent-card-meta">
-              <span v-if="agent.agent_id">ID: {{ agent.agent_id }}</span>
-              <span v-if="agent.os" class="cell-truncate" :title="agent.os">{{ agent.os }}</span>
-            </div>
-            <div class="agent-card-stats">
-              <span class="agent-stat-active">Activas: <strong>{{ agent.activeCount }}</strong></span>
-              <span class="agent-stat-resolved">Resueltas: <strong>{{ agent.resolvedCount }}</strong></span>
-              <span class="agent-stat-seen">{{ timeAgo(agent.lastSeen) }}</span>
-            </div>
-          </button>
-        </div>
-        <div v-else class="agents-panel-empty">
-          No hay agentes registrados para la vista actual.
         </div>
       </div>
 
@@ -809,7 +750,6 @@ const selectedEvolution = ref('all') // 'all' | 'new' | 'persistent' | 'remediat
 const searchQuery = ref('')
 const dateFrom = ref('')
 const dateTo = ref('')
-const showAgentsPanel = ref(false)
 let searchDebounceTimer = null
 const scoreMin = ref('')
 const scoreMax = ref('')
@@ -882,66 +822,6 @@ const newCount = computed(() => {
 const persistentCount = computed(() => {
   return vulns.value.filter(v => getEvolutionState(v) === 'persistent').length
 })
-
-const monitoredAgents = computed(() => {
-  const map = new Map()
-  const nowMs = Date.now()
-  const activeThresholdMs = 24 * 60 * 60 * 1000
-
-  vulns.value.forEach(vuln => {
-    const name = vuln.agent_name || vuln.agent_id
-    if (!name) return
-    const key = vuln.agent_id || name
-    const existing = map.get(key) || {
-      key,
-      agent_id: vuln.agent_id || '',
-      agent_name: name,
-      os: vuln.os_full || vuln.os_platform || '',
-      activeCount: 0,
-      resolvedCount: 0,
-      lastSeen: null,
-      lastSeenMs: 0,
-      operationalStatus: 'disconnected'
-    }
-
-    const statusUpper = (vuln.status || 'ACTIVE').toUpperCase()
-    if (statusUpper === 'RESOLVED' || statusUpper === 'MITIGATED') {
-      existing.resolvedCount += 1
-    } else {
-      existing.activeCount += 1
-    }
-
-    if (!existing.os && (vuln.os_full || vuln.os_platform)) {
-      existing.os = vuln.os_full || vuln.os_platform
-    }
-
-    if (vuln.last_seen) {
-      const ts = new Date(vuln.last_seen).getTime()
-      if (!Number.isNaN(ts) && ts > existing.lastSeenMs) {
-        existing.lastSeenMs = ts
-        existing.lastSeen = vuln.last_seen
-      }
-    }
-
-    existing.operationalStatus =
-      existing.lastSeenMs > 0 && nowMs - existing.lastSeenMs <= activeThresholdMs
-        ? 'active'
-        : 'disconnected'
-
-    map.set(key, existing)
-  })
-
-  return Array.from(map.values()).sort((a, b) => b.activeCount - a.activeCount || a.agent_name.localeCompare(b.agent_name))
-})
-
-const toggleAgentQuickFilter = (agentName) => {
-  if (!agentName) return
-  const current = [...selectedAgents.value]
-  const idx = current.indexOf(agentName)
-  if (idx >= 0) current.splice(idx, 1)
-  else current.push(agentName)
-  selectedAgents.value = current
-}
 
 const setEvolutionFilter = (val) => {
   selectedEvolution.value = val || 'all'
@@ -2616,12 +2496,6 @@ th {
   transition: all 0.4s ease;
 }
 
-.table-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-}
-
 .cve-cell-wrap {
   display: inline-flex;
   align-items: center;
@@ -2655,122 +2529,5 @@ th {
   background: rgba(52, 211, 153, 0.15);
   color: #047857;
   border: 1px solid rgba(52, 211, 153, 0.35);
-}
-
-.agents-summary-panel {
-  margin-bottom: 1rem;
-  padding: 1rem 1.25rem;
-}
-
-.agents-panel-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-bottom: 0.75rem;
-}
-
-.agents-panel-title {
-  font-size: 0.9rem;
-  font-weight: 700;
-  color: var(--text-main);
-}
-
-.agents-panel-hint {
-  font-size: 0.76rem;
-  color: var(--text-muted);
-}
-
-.agents-cards-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 0.75rem;
-}
-
-.agent-status-card {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  padding: 0.75rem 0.9rem;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--bg-panel);
-  text-align: left;
-  cursor: pointer;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.agent-status-card:hover,
-.agent-status-card.is-selected {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.15);
-}
-
-.agent-card-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.agent-card-name {
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: var(--text-main);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.agent-op-badge {
-  font-size: 0.68rem;
-  font-weight: 700;
-  padding: 0.1rem 0.45rem;
-  border-radius: 999px;
-  white-space: nowrap;
-}
-
-.agent-op-active {
-  background: rgba(34, 197, 94, 0.15);
-  color: #15803d;
-}
-
-.agent-op-disconnected {
-  background: rgba(148, 163, 184, 0.2);
-  color: #475569;
-}
-
-.agent-card-meta {
-  display: flex;
-  gap: 0.5rem;
-  font-size: 0.74rem;
-  color: var(--text-muted);
-}
-
-.agent-card-stats {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.4rem;
-  font-size: 0.74rem;
-  color: var(--text-muted);
-  padding-top: 0.2rem;
-  border-top: 1px solid var(--border);
-}
-
-.agent-stat-active strong {
-  color: #dc2626;
-}
-
-.agent-stat-resolved strong {
-  color: #059669;
-}
-
-.agents-panel-empty {
-  font-size: 0.85rem;
-  color: var(--text-muted);
-  text-align: center;
-  padding: 0.75rem 0;
 }
 </style>

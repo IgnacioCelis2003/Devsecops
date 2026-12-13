@@ -1239,7 +1239,7 @@ describe('Dashboard.vue', () => {
             vi.useRealTimers()
         })
 
-        it('classifies temporal evolution states, filters by evolution/search/date, and summarizes monitored agents', async () => {
+        it('classifies temporal evolution states and filters by evolution, search, and date range', async () => {
             const nowIso = new Date().toISOString()
             const oldIso = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString()
             const evolutionVulns = [
@@ -1302,18 +1302,6 @@ describe('Dashboard.vue', () => {
 
             wrapper.vm.setEvolutionFilter('all')
             await wrapper.vm.$nextTick()
-
-            // Monitored agents summary & quick filter
-            expect(wrapper.vm.monitoredAgents.length).toBe(2)
-            const activeAgent = wrapper.vm.monitoredAgents.find(a => a.agent_name === 'srv-active')
-            const oldAgent = wrapper.vm.monitoredAgents.find(a => a.agent_name === 'srv-old')
-            expect(activeAgent.operationalStatus).toBe('active')
-            expect(oldAgent.operationalStatus).toBe('disconnected')
-
-            wrapper.vm.toggleAgentQuickFilter('srv-active')
-            expect(wrapper.vm.selectedAgents).toEqual(['srv-active'])
-            wrapper.vm.toggleAgentQuickFilter('srv-active')
-            expect(wrapper.vm.selectedAgents).toEqual([])
 
             // Date range & search query sent to backend on fetchVulns
             wrapper.vm.onDateRangeUpdate({ dateFrom: '2026-01-01', dateTo: '2026-12-31' })
