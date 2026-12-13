@@ -1238,5 +1238,91 @@ describe('Dashboard.vue', () => {
             expect(wrapper.vm.highlightedVulnId).toBeNull()
             vi.useRealTimers()
         })
+
+        it('classifies temporal evolution states, filters by evolution/search/date, and summarizes monitored agents', async () => {
+            const nowIso = new Date().toISOString()
+            const oldIso = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString()
+            const evolutionVulns = [
+                {
+                    id: 101,
+                    cve_id: 'CVE-2026-1001',
+                    severity: 'critical',
+                    status: 'ACTIVE',
+                    agent_id: '001',
+                    agent_name: 'srv-active',
+                    os_full: 'Ubuntu 22.04',
+                    package_name: 'openssl',
+                    first_seen: nowIso,
+                    last_seen: nowIso,
+                    detected_at: nowIso,
+                    dwell_time_days: 0.2
+                },
+                {
+                    id: 102,
+                    cve_id: 'CVE-2026-1002',
+                    severity: 'high',
+                    status: 'ACTIVE',
+                    agent_id: '002',
+                    agent_name: 'srv-old',
+                    os_full: 'Debian 12',
+                    package_name: 'curl',
+                    first_seen: oldIso,
+                    last_seen: oldIso,
+                    detected_at: oldIso,
+                    dwell_time_days: 5.0
+                },
+                {
+                    id: 103,
+                    cve_id: 'CVE-2026-1003',
+                    severity: 'medium',
+                    status: 'RESOLVED',
+                    agent_id: '001',
+                    agent_name: 'srv-active',
+                    os_full: 'Ubuntu 22.04',
+                    package_name: 'bash',
+                    first_seen: oldIso,
+                    last_seen: nowIso,
+                    detected_at: oldIso
+                }
+            ]
+            vulnService.getVulns.mockResolvedValue({ data: evolutionVulns })
+            const wrapper = mount(Dashboard)
+            await flushPromises()
+
+            expect(wrapper.vm.getEvolutionState(evolutionVulns[0])).toBe('new')
+            expect(wrapper.vm.getEvolutionState(evolutionVulns[1])).toBe('persistent')
+            expect(wrapper.vm.getEvolutionState(evolutionVulns[2])).toBe('remediated')
+            expect(wrapper.vm.newCount).toBe(1)
+            expect(wrapper.vm.persistentCount).toBe(1)
+
+            // Filter by evolution
+            wrapper.vm.setEvolutionFilter('new')
+            await wrapper.vm.$nextTick()
+            expect(wrapper.vm.filteredVulns.map(v => v.id)).toEqual([101])
+
+            wrapper.vm.setEvolutionFilter('all')
+            await wrapper.vm.$nextTick()
+
+            // Monitored agents summary & quick filter
+            expect(wrapper.vm.monitoredAgents.length).toBe(2)
+            const activeAgent = wrapper.vm.monitoredAgents.find(a => a.agent_name === 'srv-active')
+            const oldAgent = wrapper.vm.monitoredAgents.find(a => a.agent_name === 'srv-old')
+            expect(activeAgent.operationalStatus).toBe('active')
+            expect(oldAgent.operationalStatus).toBe('disconnected')
+
+            wrapper.vm.toggleAgentQuickFilter('srv-active')
+            expect(wrapper.vm.selectedAgents).toEqual(['srv-active'])
+            wrapper.vm.toggleAgentQuickFilter('srv-active')
+            expect(wrapper.vm.selectedAgents).toEqual([])
+
+            // Date range & search query sent to backend on fetchVulns
+            wrapper.vm.onDateRangeUpdate({ dateFrom: '2026-01-01', dateTo: '2026-12-31' })
+            wrapper.vm.searchQuery = 'openssl'
+            await wrapper.vm.fetchVulns()
+            const lastCallParams = vulnService.getVulns.mock.calls.at(-1)[0]
+            expect(lastCallParams.search).toBe('openssl')
+            expect(lastCallParams.dateFrom).toBe('2026-01-01T00:00:00Z')
+            expect(lastCallParams.dateTo).toBe('2026-12-31T23:59:59.999Z')
+        })
     })
 })

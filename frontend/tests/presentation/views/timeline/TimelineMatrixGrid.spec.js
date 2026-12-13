@@ -380,4 +380,54 @@ describe('TimelineMatrixGrid.vue', () => {
     wrapper.vm.rangeEndDate = ''
     expect(wrapper.vm.shiftDays('', 5)).toBe('')
   })
+
+  it('toggles CVE and package filters, filters search lists, and emits date-range', async () => {
+    const wrapper = mount(TimelineMatrixGrid, {
+      props: {
+        ...defaultProps,
+        cveOptions: ['CVE-2023-1234', 'CVE-2023-5678'],
+        packageOptions: ['bash', 'curl', 'openssl']
+      }
+    })
+
+    wrapper.vm.search.cve = '1234'
+    expect(wrapper.vm.filteredCves).toEqual(['CVE-2023-1234'])
+
+    wrapper.vm.search.package = 'ssl'
+    expect(wrapper.vm.filteredPackages).toEqual(['openssl'])
+
+    wrapper.vm.toggleCve('CVE-2023-1234')
+    expect(wrapper.emitted('update:selected-cves')?.[0]).toEqual([['CVE-2023-1234']])
+
+    wrapper.vm.togglePackage('bash')
+    expect(wrapper.emitted('update:selected-packages')?.[0]).toEqual([['bash']])
+
+    wrapper.vm.granularity = 'range'
+    wrapper.vm.rangeStartDate = '2026-03-01'
+    wrapper.vm.rangeEndDate = '2026-03-15'
+    await wrapper.vm.$nextTick()
+    expect(wrapper.emitted('update:date-range')?.[0]).toEqual([{ dateFrom: '2026-03-01', dateTo: '2026-03-15' }])
+
+    wrapper.vm.resetAllFilters()
+    expect(wrapper.emitted('update:selected-cves')?.at(-1)).toEqual([[]])
+    expect(wrapper.emitted('update:selected-packages')?.at(-1)).toEqual([[]])
+    expect(wrapper.emitted('update:selected-evolution')?.at(-1)).toEqual(['all'])
+    expect(wrapper.emitted('update:search-query')?.at(-1)).toEqual([''])
+  })
+
+  it('does not project active vulnerabilities into future time slots', () => {
+    const wrapper = mount(TimelineMatrixGrid, {
+      props: defaultProps
+    })
+
+    const futureStart = Date.now() + 60 * 24 * 60 * 60 * 1000
+    const futureEnd = futureStart + 30 * 24 * 60 * 60 * 1000
+    const activeVuln = {
+      id: 99,
+      status: 'ACTIVE',
+      first_seen: '2026-01-01T00:00:00Z'
+    }
+
+    expect(wrapper.vm.resolveCell(activeVuln, futureStart, futureEnd).status).toBe('NONE')
+  })
 })

@@ -46,6 +46,14 @@
               <span class="kpi-chip-dot dot-resolved"></span>
               Resueltas: <strong>{{ resolvedCount }}</strong>
             </span>
+            <span class="kpi-chip kpi-chip-new" title="Vulnerabilidades detectadas recientemente (nuevas)">
+              <span class="kpi-chip-dot dot-new"></span>
+              Nuevas: <strong>{{ newCount }}</strong>
+            </span>
+            <span class="kpi-chip kpi-chip-persistent" title="Vulnerabilidades activas presentes en mediciones previas y actuales">
+              <span class="kpi-chip-dot dot-persistent"></span>
+              Persistentes: <strong>{{ persistentCount }}</strong>
+            </span>
           </div>
         </div>
 
@@ -386,6 +394,104 @@
               </div>
             </div>
           </div>
+
+          <!-- 5. CVE ID -->
+          <div class="control-box popover-wrap" v-click-outside="() => (dropdowns.cves = false)">
+            <span class="control-box-label">CVE</span>
+            <button class="inline-filter-btn" @click="dropdowns.cves = !dropdowns.cves" :disabled="!cveOptions.length">
+              <span class="inline-filter-text">{{ selectedCves.length ? selectedCves.length + ' selec.' : 'Todos' }}</span>
+              <span class="dropdown-arrow-icon">▼</span>
+            </button>
+            <div v-if="dropdowns.cves" class="tray-popover shadow-md fade-in">
+              <label for="search-matrix-cve" class="sr-only">Buscar CVE</label>
+              <input id="search-matrix-cve" type="text" v-model="search.cve" placeholder="Buscar CVE..." class="tray-search-input" aria-label="Buscar CVE">
+              <div class="tray-popover-actions">
+                <button type="button" @click="$emit('update:selected-cves', [...cveOptions])">Todos</button>
+                <button type="button" @click="$emit('update:selected-cves', [])">Limpiar</button>
+              </div>
+              <div class="tray-popover-list custom-scroll">
+                <label v-for="cve in filteredCves" :key="cve" class="tray-popover-row">
+                  <input
+                    type="checkbox"
+                    :checked="selectedCves.includes(cve)"
+                    @change="toggleCve(cve)"
+                  >
+                  <span class="tray-row-text font-mono" :title="cve">{{ cve }}</span>
+                </label>
+                <div v-if="filteredCves.length === 0" class="tray-empty">Sin coincidencias</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 6. Software / Paquete afectado -->
+          <div class="control-box popover-wrap" v-click-outside="() => (dropdowns.packages = false)">
+            <span class="control-box-label">Software</span>
+            <button class="inline-filter-btn" @click="dropdowns.packages = !dropdowns.packages" :disabled="!packageOptions.length">
+              <span class="inline-filter-text">{{ selectedPackages.length ? selectedPackages.length + ' selec.' : 'Todos' }}</span>
+              <span class="dropdown-arrow-icon">▼</span>
+            </button>
+            <div v-if="dropdowns.packages" class="tray-popover shadow-md fade-in">
+              <label for="search-matrix-package" class="sr-only">Buscar software</label>
+              <input id="search-matrix-package" type="text" v-model="search.package" placeholder="Buscar paquete..." class="tray-search-input" aria-label="Buscar software">
+              <div class="tray-popover-actions">
+                <button type="button" @click="$emit('update:selected-packages', [...packageOptions])">Todos</button>
+                <button type="button" @click="$emit('update:selected-packages', [])">Limpiar</button>
+              </div>
+              <div class="tray-popover-list custom-scroll">
+                <label v-for="pkg in filteredPackages" :key="pkg" class="tray-popover-row">
+                  <input
+                    type="checkbox"
+                    :checked="selectedPackages.includes(pkg)"
+                    @change="togglePackage(pkg)"
+                  >
+                  <span class="tray-row-text" :title="pkg">{{ pkg }}</span>
+                </label>
+                <div v-if="filteredPackages.length === 0" class="tray-empty">Sin coincidencias</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 7. Evolución Temporal (Nuevas / Persistentes / Remediadas) -->
+          <div class="control-box">
+            <span class="control-box-label">Evolución</span>
+            <select
+              :value="selectedEvolution"
+              @change="$emit('update:selected-evolution', $event.target.value)"
+              class="master-select"
+              aria-label="Filtrar por evolución temporal"
+            >
+              <option value="all">Todas</option>
+              <option value="new">Nuevas</option>
+              <option value="persistent">Persistentes</option>
+              <option value="remediated">Remediadas</option>
+            </select>
+          </div>
+
+          <!-- 8. Búsqueda Rápida (CVE, software, agente) -->
+          <div class="control-box">
+            <label for="search-matrix-global" class="control-box-label">Buscar</label>
+            <div class="inline-search-wrap">
+              <input
+                id="search-matrix-global"
+                type="text"
+                :value="searchQuery"
+                @input="$emit('update:search-query', $event.target.value)"
+                placeholder="CVE, software, agente..."
+                class="inline-search-input"
+                aria-label="Buscar CVE, software o agente"
+              >
+              <button
+                v-if="searchQuery"
+                type="button"
+                class="inline-search-clear"
+                @click="$emit('update:search-query', '')"
+                title="Limpiar búsqueda"
+                aria-label="Limpiar búsqueda"
+              >
+                ×
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -540,6 +646,38 @@ const props = defineProps({
     type: Array,
     default: () => []
   },
+  cveOptions: {
+    type: Array,
+    default: () => []
+  },
+  selectedCves: {
+    type: Array,
+    default: () => []
+  },
+  packageOptions: {
+    type: Array,
+    default: () => []
+  },
+  selectedPackages: {
+    type: Array,
+    default: () => []
+  },
+  selectedEvolution: {
+    type: String,
+    default: 'all'
+  },
+  searchQuery: {
+    type: String,
+    default: ''
+  },
+  newCount: {
+    type: Number,
+    default: 0
+  },
+  persistentCount: {
+    type: Number,
+    default: 0
+  },
   selectedStatus: {
     type: String,
     default: 'all'
@@ -584,6 +722,11 @@ const emit = defineEmits([
   'update:selected-agents',
   'update:selected-severities',
   'update:selected-tags',
+  'update:selected-cves',
+  'update:selected-packages',
+  'update:selected-evolution',
+  'update:search-query',
+  'update:date-range',
   'update:selected-status',
   'update:items-per-page',
   'prev-page',
@@ -602,8 +745,8 @@ const selectedMonth = ref(currentMonth)
 const rangeStartDate = ref('')
 const rangeEndDate = ref('')
 
-const search = reactive({ agent: '', tag: '' })
-const dropdowns = reactive({ agents: false, severity: false, tags: false, yearPicker: false })
+const search = reactive({ agent: '', tag: '', cve: '', package: '' })
+const dropdowns = reactive({ agents: false, severity: false, tags: false, cves: false, packages: false, yearPicker: false })
 
 // Control de Año Universal y Auditoría Histórica (Sin límite restrictivo)
 const yearInputValue = ref(selectedYear.value)
@@ -658,6 +801,16 @@ const filteredTags = computed(() => {
   return props.tagOptions.filter(t => t.toLowerCase().includes(search.tag.toLowerCase()))
 })
 
+const filteredCves = computed(() => {
+  if (!search.cve) return props.cveOptions
+  return props.cveOptions.filter(c => c.toLowerCase().includes(search.cve.toLowerCase()))
+})
+
+const filteredPackages = computed(() => {
+  if (!search.package) return props.packageOptions
+  return props.packageOptions.filter(p => p.toLowerCase().includes(search.package.toLowerCase()))
+})
+
 // Toggle items de filtros secundarios
 const toggleAgent = (agent) => {
   const current = [...props.selectedAgents]
@@ -683,11 +836,42 @@ const toggleTag = (tag) => {
   emit('update:selected-tags', current)
 }
 
+const toggleCve = (cve) => {
+  const current = [...props.selectedCves]
+  const idx = current.indexOf(cve)
+  if (idx >= 0) current.splice(idx, 1)
+  else current.push(cve)
+  emit('update:selected-cves', current)
+}
+
+const togglePackage = (pkg) => {
+  const current = [...props.selectedPackages]
+  const idx = current.indexOf(pkg)
+  if (idx >= 0) current.splice(idx, 1)
+  else current.push(pkg)
+  emit('update:selected-packages', current)
+}
+
+let lastEmittedRange = { dateFrom: '', dateTo: '' }
+watch([granularity, rangeStartDate, rangeEndDate], ([gran, start, end]) => {
+  const nextRange = gran === 'range'
+    ? { dateFrom: start || '', dateTo: end || '' }
+    : { dateFrom: '', dateTo: '' }
+  if (nextRange.dateFrom !== lastEmittedRange.dateFrom || nextRange.dateTo !== lastEmittedRange.dateTo) {
+    lastEmittedRange = nextRange
+    emit('update:date-range', nextRange)
+  }
+})
+
 const hasActiveFilters = computed(() => {
   return (props.selectedStatus && props.selectedStatus !== 'all') ||
+         (props.selectedEvolution && props.selectedEvolution !== 'all') ||
          (props.selectedAgents && props.selectedAgents.length > 0) ||
          (props.selectedSeverities && props.selectedSeverities.length > 0) ||
          (props.selectedTags && props.selectedTags.length > 0) ||
+         (props.selectedCves && props.selectedCves.length > 0) ||
+         (props.selectedPackages && props.selectedPackages.length > 0) ||
+         Boolean(props.searchQuery && props.searchQuery.trim()) ||
          Boolean(rangeStartDate.value) ||
          Boolean(rangeEndDate.value) ||
          granularity.value !== 'year'
@@ -699,10 +883,16 @@ const resetAllFilters = () => {
   selectedMonth.value = currentMonth
   rangeStartDate.value = ''
   rangeEndDate.value = ''
+  lastEmittedRange = { dateFrom: '', dateTo: '' }
   emit('update:selected-status', 'all')
+  emit('update:selected-evolution', 'all')
   emit('update:selected-agents', [])
   emit('update:selected-severities', [])
   emit('update:selected-tags', [])
+  emit('update:selected-cves', [])
+  emit('update:selected-packages', [])
+  emit('update:search-query', '')
+  emit('update:date-range', { dateFrom: '', dateTo: '' })
   emit('refresh')
 }
 
@@ -839,6 +1029,11 @@ const resolveCell = (vuln, startMs, endMs) => {
 
   const firstSeenMs = new Date(firstSeenStr).getTime()
   if (Number.isNaN(firstSeenMs) || firstSeenMs > endMs) {
+    return { status: 'NONE', label: '' }
+  }
+
+  // No proyectar vulnerabilidades hacia periodos futuros (corte en fecha actual)
+  if (startMs > Date.now()) {
     return { status: 'NONE', label: '' }
   }
 
@@ -1056,6 +1251,53 @@ const onVulnClick = (vulnId) => {
 
 .kpi-chip-resolved .dot-resolved {
   background: #34d399;
+}
+
+.kpi-chip-new .dot-new {
+  background: #38bdf8;
+}
+
+.kpi-chip-persistent .dot-persistent {
+  background: #fb923c;
+}
+
+.inline-search-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.inline-search-input {
+  height: 30px;
+  min-width: 170px;
+  padding: 0 1.6rem 0 0.6rem;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+  color: var(--text-main);
+  font-size: 0.78rem;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.inline-search-input:focus {
+  border-color: var(--primary);
+}
+
+.inline-search-clear {
+  position: absolute;
+  right: 4px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 0.95rem;
+  line-height: 1;
+  padding: 0 0.25rem;
+}
+
+.inline-search-clear:hover {
+  color: var(--text-main);
 }
 
 /* Botones de acción derecha */
