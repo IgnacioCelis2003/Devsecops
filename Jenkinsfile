@@ -1,88 +1,126 @@
-// Jenkinsfile — Pipeline Declarativo de Despliegue Continuo (CD) en Producción
-// Los controles DevSecOps (Secret Scanning, Unit Tests, SAST, SCA, Image Scan y DAST)
-// se ejecutan previamente en GitHub Actions (.github/workflows/ci-cd.yml y zap.yml).
+def runRemoteSsh(String remoteCmd) {
+    withCredentials([
+        usernamePassword(
+            credentialsId: 'ssh-grupo3-credentials',
+            usernameVariable: 'SSH_USER',
+            passwordVariable: 'SSH_PASS'
+        )
+    ]) {
+        withEnv([
+            "REMOTE_CMD=${remoteCmd}",
+            "TARGET_HOST=${params.DEPLOY_HOST ?: '158.170.12.103'}"
+        ]) {
+            sh '''
+                set -e
+                ASKPASS_SCRIPT=$(mktemp)
+                trap 'rm -f "$ASKPASS_SCRIPT"' EXIT
+                echo '#!/bin/sh' > "$ASKPASS_SCRIPT"
+                echo 'echo "$SSH_PASS"' >> "$ASKPASS_SCRIPT"
+                chmod 700 "$ASKPASS_SCRIPT"
+
+                export SSH_ASKPASS="$ASKPASS_SCRIPT"
+                export SSH_ASKPASS_REQUIRE=force
+                export DISPLAY=:0
+
+                ssh -o StrictHostKeyChecking=accept-new \
+                    -o PreferredAuthentications=password,keyboard-interactive \
+                    -o PubkeyAuthentication=no \
+                    -o ConnectTimeout=15 \
+                    "${SSH_USER}@${TARGET_HOST}" "$REMOTE_CMD"
+            '''
+        }
+    }
+}
 
 pipeline {
     agent any
 
+    parameters {
+        string(name: 'DEPLOY_HOST', defaultValue: '158.170.12.103', description: 'IP o hostname del servidor productivo')
+        string(name: 'GIT_BRANCH', defaultValue: 'main', description: 'Rama Git a desplegar en ~/vulnapp')
+    }
+
+    triggers {
+        pollSCM('H/5 * * * *')
+    }
+
     options {
         timestamps()
         disableConcurrentBuilds()
-        timeout(time: 15, unit: 'MINUTES')
-    }
-
-    environment {
-        APP_DIR    = "${env.HOME}/vulnapp"
-        GIT_BRANCH = "main"
-        APP_URL    = "https://localhost:8103/"
+        timeout(time: 10, unit: 'MINUTES')
     }
 
     stages {
-        stage('1. Sync Repository') {
+        stage('1. Sync Repository on Server') {
             steps {
-                sh '''
-                    set -e
-                    echo "=== Sincronizando código desde origin/${GIT_BRANCH} en ${APP_DIR} ==="
-                    cd "${APP_DIR}"
-                    git fetch origin
-                    git checkout "${GIT_BRANCH}"
-                    git pull --ff-only origin "${GIT_BRANCH}"
-                    git log -1 --oneline
-                '''
+                script {
+                    echo "=== Sincronizando ~/vulnapp (${params.GIT_BRANCH}) en ${params.DEPLOY_HOST} ==="
+                    runRemoteSsh('''
+                        set -e
+                        git -C ~/vulnapp fetch origin
+                        git -C ~/vulnapp checkout main
+                        git -C ~/vulnapp reset --hard origin/main
+                        git -C ~/vulnapp log -1 --oneline
+                    ''')
+                }
             }
         }
 
-        stage('2. Pre-Deploy Security & Config Checks') {
+        stage('2. Pre-Deploy Config & TLS Checks') {
             steps {
-                sh '''
-                    set -e
-                    cd "${APP_DIR}"
-                    echo "=== Verificando archivos de entorno y certificados TLS ==="
-                    test -f .env || { echo "ERROR: Falta el archivo .env en ${APP_DIR}"; exit 1; }
-                    test -f ./nginx/ssl/nginx-selfsigned.crt || { echo "ERROR: Falta certificado TLS de Nginx"; exit 1; }
-                    test -f ./nginx/ssl/nginx-selfsigned.key || { echo "ERROR: Falta llave privada TLS de Nginx"; exit 1; }
-                    test -f "${HOME}/certs_db/nginx-selfsigned.crt" || { echo "ERROR: Falta certificado TLS de TimescaleDB"; exit 1; }
-                    echo "Archivos de configuración y certificados TLS verificados."
-                '''
+                script {
+                    echo "=== Verificando .env y certificados TLS en ~/vulnapp ==="
+                    runRemoteSsh('''
+                        set -e
+                        cd ~/vulnapp
+                        test -f .env || { echo "ERROR: Falta .env en ~/vulnapp"; exit 1; }
+                        test -f ./nginx/ssl/nginx-selfsigned.crt || { echo "ERROR: Falta certificado TLS de Nginx"; exit 1; }
+                        test -f ./nginx/ssl/nginx-selfsigned.key || { echo "ERROR: Falta llave privada TLS de Nginx"; exit 1; }
+                        test -f ~/certs_db/nginx-selfsigned.crt || { echo "ERROR: Falta certificado TLS de TimescaleDB"; exit 1; }
+                        echo "Archivos de configuración y certificados TLS verificados."
+                    ''')
+                }
             }
         }
 
-        stage('3. Rebuild & Deploy Containers (Podman Compose)') {
+        stage('3. Rebuild & Deploy Containers (Podman)') {
             steps {
-                sh '''
-                    set -e
-                    cd "${APP_DIR}"
-                    echo "=== Deteniendo contenedores actuales ==="
-                    podman-compose down || true
-                    echo "=== Construyendo imágenes y levantando stack productivo ==="
-                    podman-compose up -d --build
-                '''
+                script {
+                    echo "=== Reconstruyendo imágenes y levantando stack productivo ==="
+                    runRemoteSsh('''
+                        set -e
+                        cd ~/vulnapp
+                        (podman-compose down || podman compose down || true)
+                        (podman-compose up -d --build || podman compose up -d --build)
+                    ''')
+                }
             }
         }
 
         stage('4. Post-Deploy Health Check') {
             steps {
-                sh '''
-                    set -e
-                    echo "=== Esperando inicialización de servicios ==="
-                    sleep 5
-                    podman ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
+                script {
+                    echo "=== Verificando contenedores y respuesta HTTPS ==="
+                    runRemoteSsh('''
+                        set -e
+                        sleep 5
+                        podman ps --format "table {{.Names}}\\t{{.Status}}\\t{{.Ports}}"
 
-                    echo "=== Verificando respuesta HTTPS en ${APP_URL} ==="
-                    for i in $(seq 1 20); do
-                        if curl -skf "${APP_URL}" > /dev/null; then
-                            echo "VulnApp desplegada y respondiendo correctamente sobre HTTPS."
-                            exit 0
-                        fi
-                        echo "Esperando respuesta HTTPS... (${i}/20)"
-                        sleep 2
-                    done
+                        for i in $(seq 1 20); do
+                            if curl -skf https://localhost:8103/ > /dev/null; then
+                                echo "VulnApp desplegada y respondiendo correctamente sobre HTTPS."
+                                exit 0
+                            fi
+                            echo "Esperando respuesta HTTPS... (${i}/20)"
+                            sleep 2
+                        done
 
-                    echo "ERROR: La aplicación no respondió tras el despliegue."
-                    podman logs --tail 30 api || true
-                    podman logs --tail 30 frontend || true
-                    exit 1
-                '''
+                        echo "ERROR: La aplicación no respondió tras el despliegue."
+                        podman logs --tail 30 api || true
+                        podman logs --tail 30 frontend || true
+                        exit 1
+                    ''')
+                }
             }
         }
     }
@@ -92,7 +130,7 @@ pipeline {
             echo "Despliegue productivo completado con éxito en https://158.170.12.103/grupo3/"
         }
         failure {
-            echo "Falló el despliegue productivo. Revisar los logs de consola de Jenkins."
+            echo "Falló el despliegue productivo en ${params.DEPLOY_HOST}. Revisar Console Output."
         }
     }
 }
