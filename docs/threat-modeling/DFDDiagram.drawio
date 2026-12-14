@@ -1,0 +1,182 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" version="24.7.17">
+  <diagram name="DFD Nivel 1 - VulnApp + Wazuh" id="dfd-vulnapp-grupo3">
+    <mxGraphModel dx="2400" dy="1200" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2040" pageHeight="1040" math="0" shadow="0" background="#ffffff">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="CLIENT" value="&lt;b&gt;Clientes / red externa — no confiable&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;TB-0: cliente ↔ proxy&lt;/font&gt;" style="rounded=0;whiteSpace=wrap;html=1;container=1;collapsible=0;fillColor=#fafafa;strokeColor=#666666;dashed=1;dashPattern=8 4;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;fontSize=12;fontStyle=1;fontColor=#333333;" vertex="1" parent="1">
+          <mxGeometry x="40" y="100" width="280" height="420" as="geometry" />
+        </mxCell>
+        <mxCell id="UNI" value="&lt;b&gt;Red universitaria / VPN&lt;/b&gt;" style="rounded=0;whiteSpace=wrap;html=1;container=1;collapsible=0;fillColor=#eef4fb;strokeColor=#1f4e79;dashed=1;dashPattern=8 4;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;fontSize=12;fontStyle=1;fontColor=#1f4e79;" vertex="1" parent="1">
+          <mxGeometry x="340" y="60" width="1660" height="920" as="geometry" />
+        </mxCell>
+        <mxCell id="HOST" value="&lt;b&gt;Host 158.170.12.103&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;TB-5 Jenkins ↔ host · TB-6 host compartido · TB-7 secretos&lt;/font&gt;" style="rounded=0;whiteSpace=wrap;html=1;container=1;collapsible=0;fillColor=#fff7e6;strokeColor=#b45f06;dashed=1;dashPattern=8 4;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;fontSize=12;fontStyle=1;fontColor=#8a4a00;" vertex="1" parent="UNI">
+          <mxGeometry x="320" y="40" width="1000" height="800" as="geometry" />
+        </mxCell>
+        <mxCell id="FEZ" value="&lt;b&gt;frontend-net&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;TB-1 proxy ↔ P1 · TB-2 P1 ↔ P2&lt;/font&gt;" style="rounded=0;whiteSpace=wrap;html=1;container=1;collapsible=0;fillColor=#e8f0fe;strokeColor=#6c8ebf;dashed=1;dashPattern=8 4;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;fontSize=12;fontStyle=1;fontColor=#2a4a7a;" vertex="1" parent="HOST">
+          <mxGeometry x="30" y="50" width="620" height="170" as="geometry" />
+        </mxCell>
+        <mxCell id="APIZ" value="&lt;b&gt;backend-net&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;TB-2 P1 ↔ P2 · TB-3 P2 ↔ D1&lt;/font&gt;" style="rounded=0;whiteSpace=wrap;html=1;container=1;collapsible=0;fillColor=#e6f4ea;strokeColor=#38761d;dashed=1;dashPattern=8 4;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;fontSize=12;fontStyle=1;fontColor=#2a5a1a;" vertex="1" parent="HOST">
+          <mxGeometry x="30" y="260" width="620" height="230" as="geometry" />
+        </mxCell>
+        <mxCell id="DBZ" value="&lt;b&gt;db-net (internal)&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;TB-3 P2 ↔ D1&lt;/font&gt;" style="rounded=0;whiteSpace=wrap;html=1;container=1;collapsible=0;fillColor=#f3e8fd;strokeColor=#674ea7;dashed=1;dashPattern=8 4;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;fontSize=12;fontStyle=1;fontColor=#4a2a7a;" vertex="1" parent="HOST">
+          <mxGeometry x="30" y="540" width="620" height="160" as="geometry" />
+        </mxCell>
+        <mxCell id="WZ" value="&lt;b&gt;Enclave Wazuh — externo&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;TB-4 P2 ↔ E3&lt;/font&gt;" style="rounded=0;whiteSpace=wrap;html=1;container=1;collapsible=0;fillColor=#f3f3f3;strokeColor=#999999;dashed=1;dashPattern=8 4;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;fontSize=12;fontStyle=1;fontColor=#555555;" vertex="1" parent="UNI">
+          <mxGeometry x="1360" y="120" width="250" height="560" as="geometry" />
+        </mxCell>
+        <mxCell id="F1" value="&lt;b&gt;TB-0 · HTTPS /grupo3&lt;/b&gt;&lt;br&gt;login · JWT" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=10;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.3;strokeColor=#1f4e79;fontColor=#1f4e79;startArrow=block;startFill=1;" edge="1" parent="1" source="E1" target="P0">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="340" y="210" />
+              <mxPoint x="340" y="330" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="F1B" value="&lt;b&gt;TB-0 · JWT · filtros&lt;/b&gt;" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=10;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.7;strokeColor=#1f4e79;fontColor=#1f4e79;startArrow=block;startFill=1;" edge="1" parent="1" source="E2" target="P0">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="340" y="350" />
+              <mxPoint x="340" y="370" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="F2" value="&lt;b&gt;TB-1 · HTTPS /grupo3 → :8103&lt;/b&gt;" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=10;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.5;strokeColor=#1f4e79;fontColor=#1f4e79;startArrow=block;startFill=1;" edge="1" parent="1" source="P0" target="P1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="650" y="350" />
+              <mxPoint x="650" y="235" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="F3" value="&lt;b&gt;TB-2 · HTTP/JSON /api&lt;/b&gt;&lt;br&gt;JWT Bearer · filtros" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=10;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;entryX=0.5;entryY=0;strokeColor=#1f4e79;fontColor=#1f4e79;startArrow=block;startFill=1;" edge="1" parent="1" source="P1" target="P2">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="880" y="335" />
+              <mxPoint x="860" y="335" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="F4" value="&lt;b&gt;TB-3 · SQL TLS&lt;/b&gt;&lt;br&gt;sslmode=require" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=10;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;entryX=0.5;entryY=0;strokeColor=#1f4e79;fontColor=#1f4e79;startArrow=block;startFill=1;" edge="1" parent="1" source="P2" target="D1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="F6" value="&lt;b&gt;TB-4 · HTTPS + Basic Auth&lt;/b&gt;&lt;br&gt;scroll / vulnerabilidades" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=10;labelBackgroundColor=#ffffff;exitX=0.98;exitY=1;entryX=0;entryY=0.5;strokeColor=#1f4e79;fontColor=#1f4e79;startArrow=block;startFill=1;" edge="1" parent="1" source="P2" target="E3">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="985" y="505" />
+              <mxPoint x="1320" y="505" />
+              <mxPoint x="1320" y="285" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="F7" value="&lt;b&gt;raw_vulns&lt;/b&gt;" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=10;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.5;strokeColor=#1f4e79;fontColor=#1f4e79;" edge="1" parent="1" source="P2" target="P3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="F8" value="&lt;b&gt;normaliza · diff&lt;/b&gt;&lt;br&gt;historial · eventos · sync_logs" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=10;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;entryX=0.88;entryY=0;strokeColor=#1f4e79;fontColor=#1f4e79;" edge="1" parent="1" source="P3" target="D1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="F5A" value="&lt;b&gt;TB-7 · TLS cert/key&lt;/b&gt;" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=10;labelBackgroundColor=#ffffff;exitX=0;exitY=0.33;entryX=1;entryY=0.25;strokeColor=#d79b00;fontColor=#8a5a00;dashed=1;strokeWidth=1.5;" edge="1" parent="1" source="D2" target="P1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1320" y="210" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="F5B" value="&lt;b&gt;TB-7 · env/secretos&lt;/b&gt;&lt;br&gt;JWT_SECRET · ENCRYPTION_KEY" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=10;labelBackgroundColor=#ffffff;exitX=0;exitY=0.67;entryX=0.85;entryY=0;strokeColor=#d79b00;fontColor=#8a5a00;dashed=1;strokeWidth=1.5;" edge="1" parent="1" source="D2" target="P2">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1335" y="240" />
+              <mxPoint x="1335" y="375" />
+              <mxPoint x="950" y="375" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="F5C" value="&lt;b&gt;TB-7 · TLS cert/key&lt;/b&gt;" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=10;labelBackgroundColor=#ffffff;exitX=0;exitY=0.89;entryX=1;entryY=0.5;strokeColor=#d79b00;fontColor=#8a5a00;dashed=1;strokeWidth=1.5;" edge="1" parent="1" source="D2" target="D1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1330" y="260" />
+              <mxPoint x="1330" y="720" />
+              <mxPoint x="1240" y="720" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="F9" value="&lt;b&gt;TB-5 · VPN + Jenkins&lt;/b&gt;&lt;br&gt;SSH 22/TCP · usuario grupo3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=10;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;entryX=1;entryY=0.5;strokeColor=#9673a6;fontColor=#5b3f6b;dashed=1;strokeWidth=1.5;" edge="1" parent="1" source="E6" target="P4">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="500" y="940" />
+              <mxPoint x="1640" y="940" />
+              <mxPoint x="1640" y="425" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="F10" value="&lt;b&gt;índice&lt;/b&gt;" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=10;labelBackgroundColor=#ffffff;exitX=0.5;exitY=0;entryX=0.5;entryY=1;strokeColor=#1f4e79;fontColor=#1f4e79;" edge="1" parent="1" source="E4" target="E3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="F11" value="&lt;b&gt;eventos&lt;/b&gt;" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=10;labelBackgroundColor=#ffffff;exitX=0.5;exitY=0;entryX=0.5;entryY=1;strokeColor=#1f4e79;fontColor=#1f4e79;" edge="1" parent="1" source="E5" target="E4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="E1" value="&lt;b&gt;E1 · Usuario Administrador&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;rol admin&lt;/font&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=12;fontColor=#5a1a1a;" vertex="1" parent="CLIENT">
+          <mxGeometry x="30" y="70" width="220" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="E2" value="&lt;b&gt;E2 · Usuario Analista / Viewer / Auditor&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;analyst · viewer · auditor&lt;/font&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=12;fontColor=#5a1a1a;" vertex="1" parent="CLIENT">
+          <mxGeometry x="30" y="200" width="220" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="E6" value="&lt;b&gt;E6 · Jenkins (VPN universidad)&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;pipeline de despliegue&lt;/font&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=12;fontColor=#5a1a1a;" vertex="1" parent="UNI">
+          <mxGeometry x="50" y="400" width="220" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="P0" value="&lt;b&gt;P0 · Proxy inverso Nginx compartido&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;TLS · /grupo3 → :8103&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontColor=#1a1a1a;arcSize=6;" vertex="1" parent="UNI">
+          <mxGeometry x="50" y="240" width="220" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="P1" value="&lt;b&gt;P1 · Frontend Nginx + SPA Vue&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;TLS 8103→8443 · HTTP 8113→8080&lt;br&gt;base /grupo3/&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontColor=#1a1a1a;arcSize=6;" vertex="1" parent="FEZ">
+          <mxGeometry x="50" y="35" width="280" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="P2" value="&lt;b&gt;P2 · API FastAPI&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;auth · users · vulns · wazuh-connections&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontColor=#1a1a1a;arcSize=6;" vertex="1" parent="APIZ">
+          <mxGeometry x="40" y="25" width="260" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="P3" value="&lt;b&gt;P3 · wazuh_sync_service.py&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;módulo de P2 · mismo proceso API&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontColor=#1a1a1a;arcSize=6;" vertex="1" parent="APIZ">
+          <mxGeometry x="380" y="25" width="220" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="D1" value="&lt;b&gt;D1 · TimescaleDB / PostgreSQL 15&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;users · wazuh_connections · sync_logs&lt;br&gt;wazuh_vulnerabilities · vulnerability_history&lt;br&gt;vulnerability_events&lt;/font&gt;" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=15;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;fontColor=#1a3a1a;" vertex="1" parent="DBZ">
+          <mxGeometry x="50" y="35" width="500" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="D2" value="&lt;b&gt;D2 · Config / Secretos&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;.env · JWT_SECRET · ENCRYPTION_KEY&lt;br&gt;DB password · TLS certs&lt;/font&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;fontColor=#5a3a00;" vertex="1" parent="HOST">
+          <mxGeometry x="680" y="80" width="280" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="P4" value="&lt;b&gt;P4 · Despliegue remoto Jenkins&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;SSH grupo3 · ~/vulnapp&lt;br&gt;git fetch/reset · redeploy&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;dashed=1;fontSize=12;fontColor=#3a2a4a;" vertex="1" parent="HOST">
+          <mxGeometry x="680" y="280" width="280" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="OTHER" value="&lt;b&gt;Otros proyectos / workloads&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;TB-6 · host compartido&lt;/font&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;dashed=1;fontSize=11;fontColor=#666666;" vertex="1" parent="HOST">
+          <mxGeometry x="680" y="500" width="280" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="E3" value="&lt;b&gt;E3 · Wazuh Indexer REST API&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;wazuh-states-vulnerabilities-*&lt;/font&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=12;fontColor=#5a1a1a;" vertex="1" parent="WZ">
+          <mxGeometry x="30" y="60" width="190" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="E4" value="&lt;b&gt;E4 · Wazuh Manager API&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;no consumido por VulnApp&lt;/font&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=12;fontColor=#5a1a1a;" vertex="1" parent="WZ">
+          <mxGeometry x="30" y="210" width="190" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="E5" value="&lt;b&gt;E5 · Wazuh Agents&lt;/b&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=12;fontColor=#5a1a1a;" vertex="1" parent="WZ">
+          <mxGeometry x="30" y="340" width="190" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="NOTE_FE" value="SPA Vue&lt;br&gt;proxy /api → P2" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=10;fontColor=#666666;" vertex="1" parent="FEZ">
+          <mxGeometry x="370" y="55" width="220" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="NOTE_DB" value="db-net internal · sin puerto al host" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=10;fontColor=#666666;" vertex="1" parent="DBZ">
+          <mxGeometry x="50" y="8" width="300" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="NOTE_DEPLOY" value="Jenkins: sync · TLS · deploy · health" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=10;fontColor=#666666;" vertex="1" parent="HOST">
+          <mxGeometry x="685" y="380" width="270" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="TITLE" value="DFD Nivel 1 — VulnApp + Wazuh (Grupo 3)" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=20;fontStyle=1;fontColor=#1a1a1a;" vertex="1" parent="1">
+          <mxGeometry x="40" y="10" width="1000" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="SUBTITLE" value="Fronteras TB-0…TB-7 · redes frontend-net / backend-net / db-net · acceso solo por /grupo3" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=10;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="40" y="38" width="1300" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="LEGEND" value="Leyenda: azul = proceso · verde = almacén · rojo = entidad externa · naranja = secretos · gris = contexto&lt;br&gt;Línea continua = flujo de datos · línea punteada = despliegue / contexto" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=top;whiteSpace=wrap;rounded=0;fontSize=9;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="40" y="988" width="1100" height="34" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

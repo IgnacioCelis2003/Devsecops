@@ -1,0 +1,16 @@
+flowchart LR
+  U["E1 / E2 · Usuarios<br/>admin · analyst · viewer · auditor"] <-->|"TB-0 · HTTPS /grupo3"| P0["P0 · Proxy compartido<br/>Nginx universidad · /grupo3"]
+  P0 <-->|"TB-1 · HTTPS :8103"| V["VulnApp<br/>P1 Frontend · P2 API · P3 sync<br/>D1 TimescaleDB · D2 secretos"]
+  V <-->|"TB-4 · HTTPS + Basic Auth<br/>scroll / vulnerabilidades"| I["E3 · Wazuh Indexer<br/>wazuh-states-vulnerabilities-*"]
+  M["E4 · Wazuh Manager<br/>API no consumida"] -->|"índice"| I
+  A["E5 · Wazuh Agents<br/>eventos de seguridad"] -->|"eventos"| M
+  J["E6 · Jenkins<br/>VPN universidad · pipeline"] -.->|"TB-5 · VPN + Jenkins"| V
+
+  classDef user fill:#fff2cc,stroke:#d6b656,stroke-width:1.5px
+  classDef proc fill:#dae8fc,stroke:#6c8ebf,stroke-width:1.5px
+  classDef sys fill:#dae8fc,stroke:#1f4e79,stroke-width:2px
+  classDef ext fill:#f8cecc,stroke:#b85450,stroke-width:1.5px
+  class U user
+  class P0 proc
+  class V sys
+  class I,M,A,J ext
