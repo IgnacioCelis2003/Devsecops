@@ -282,6 +282,9 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Prepare .env for Staging
+        run: cp .env.example .env
+
       - name: Start Staging Stack
         run: docker compose -f docker-compose.staging.yml up -d --build
 
